@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}{% block tool_name %}Transcript &amp; Dialogue Workspace{% endblock %} — my_toolkit{% endblock %}
+
+{% block breadcrumbs %}
+  <a href="{% url 'home' %}" class="hover:text-on-surface transition-colors">Workspace</a>
+  <span class="text-outline-variant">/</span>
+  <span class="hover:text-on-surface transition-colors">{% block tool_category_breadcrumb %}Transcripts{% endblock %}</span>
+  <span class="text-outline-variant">/</span>
+  <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface font-semibold shadow-sm">
+    <span>{% block tool_name_badge %}Transcript Viewer{% endblock %}</span>
+  </div>
+{% endblock %}
+
+{% block content %}
+<div class="w-full max-w-7xl mx-auto px-gutter-lg py-space-xl flex flex-col gap-space-xl">
+  <!-- Tool Header Card -->
+  {% block tool_header %}
+  <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+    <div class="flex items-start md:items-center gap-space-md">
+      <div class="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0 shadow-sm">
+        <span class="material-symbols-outlined text-2xl">{% block tool_icon %}subtitles{% endblock %}</span>
+      </div>
+      <div class="flex flex-col">
+        <div class="flex items-center gap-space-sm flex-wrap">
+          <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">
+            {% block tool_header_title %}Transcript &amp; Dialogue Viewer{% endblock %}
+          </h1>
+          <div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-label-sm text-label-sm font-medium">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span>{% block tool_status_badge %}Parser Ready{% endblock %}</span>
+          </div>
+        </div>
+        <p class="font-body-md text-body-md text-on-surface-variant mt-0.5 max-w-2xl">
+          {% block tool_description %}Fetch timed captions, search through dialogues, and export structured transcripts.{% endblock %}
+        </p>
+      </div>
+    </div>
+  </div>
+  {% endblock %}
+
+  <!-- Top URL / Fetch Bar -->
+  {% block fetch_toolbar %}
+  <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col sm:flex-row gap-space-sm items-stretch">
+    <div class="relative flex-1">
+      <span class="material-symbols-outlined text-outline absolute left-3 top-1/2 -translate-y-1/2 text-lg">link</span>
+      <input
+        type="url"
+        class="w-full h-10 pl-9 pr-4 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary/40 border border-outline-variant/40"
+        placeholder="{% block url_placeholder %}Enter media or transcript URL...{% endblock %}"
+      >
+    </div>
+    <select class="h-10 px-3 rounded-lg bg-surface-container-low border border-outline-variant/40 text-on-surface font-body-sm text-body-sm focus:outline-none shrink-0">
+      <option>English (Original / Auto)</option>
+      <option>Spanish (Auto)</option>
+    </select>
+    <button type="button" class="h-10 px-space-lg bg-primary hover:bg-primary-container text-on-primary font-label-md text-label-md rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2 shrink-0">
+      <span class="material-symbols-outlined text-base">file_download</span>
+      <span>Fetch Transcript</span>
+    </button>
+  </div>
+  {% endblock %}
+
+  <!-- Main Transcript Area -->
+  <div class="rounded-xl bg-surface-container-lowest shadow-sm border border-outline-variant/30 overflow-hidden flex flex-col">
+    <!-- Toolbar: Search inside transcript + export buttons -->
+    <div class="p-space-md bg-surface-container-low/60 border-b border-outline-variant/30 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-space-sm">
+      <div class="relative flex-1 max-w-md">
+        <span class="material-symbols-outlined text-outline absolute left-2.5 top-1/2 -translate-y-1/2 text-base">search</span>
+        <input
+          type="search"
+          placeholder="Search dialogue text or timestamps..."
+          class="w-full h-8 pl-8 pr-3 rounded-md bg-surface-container-lowest text-xs text-on-surface placeholder:text-outline focus:outline-none border border-outline-variant/40"
+        >
+      </div>
+
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <button type="button" class="h-8 px-2.5 rounded-md bg-surface-container-lowest hover:bg-surface-container text-xs font-medium text-on-surface border border-outline-variant/40 flex items-center gap-1 shadow-sm">
+          <span class="material-symbols-outlined text-sm">content_copy</span>
+          <span>Copy Full Text</span>
+        </button>
+        <button type="button" class="h-8 px-2.5 rounded-md bg-surface-container-lowest hover:bg-surface-container text-xs font-medium text-on-surface border border-outline-variant/40 flex items-center gap-1 shadow-sm">
+          <span class="material-symbols-outlined text-sm">download</span>
+          <span>SRT</span>
+        </button>
+        <button type="button" class="h-8 px-2.5 rounded-md bg-surface-container-lowest hover:bg-surface-container text-xs font-medium text-on-surface border border-outline-variant/40 flex items-center gap-1 shadow-sm">
+          <span class="material-symbols-outlined text-sm">download</span>
+          <span>VTT</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Segment List -->
+    {% block transcript_segments %}
+    <div class="divide-y divide-outline-variant/20 p-space-md max-h-[520px] overflow-y-auto">
+      <div class="p-space-lg text-center text-outline font-body-sm">
+        No transcript loaded. Enter a URL above to fetch timed dialogue.
+      </div>
+    </div>
+    {% endblock %}
+  </div>
+</div>
+{% endblock %}

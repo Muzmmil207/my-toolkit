@@ -202,3 +202,37 @@ When a new utility fits an existing app (e.g., adding an SVG cleaner to `tools/m
 4. **Create Templates**: Under `tools/media_tools/templates/tools/media_tools/svg_cleaner.html`.
 5. **Add Tests**: Add test cases to `tools/media_tools/tests/`.
 6. **Verify**: Run `uv run python manage.py test` to ensure slug uniqueness, valid routes, and passing assertions.
+
+---
+
+## 6. Reusable Tool Starter Templates
+
+To maintain design consistency with the Stitch Calm Utility design system, four modular starter templates are provided under `templates/tool_starter_templates/`. Future agents should inherit from one of these when building tool UIs:
+
+| Starter Template | Use Case | Example Utilities |
+|---|---|---|
+| `tool_starter_templates/file_batch_workspace.html` | Drag & drop file uploads, queue management, batch conversions | Image resizers, format converters, audio extractors |
+| `tool_starter_templates/text_media_workspace.html` | Multi-line text input, synthesis, waveform player | Text-to-speech, markdown formatters, code generators |
+| `tool_starter_templates/url_inspector_workspace.html` | URL input bar, media preview, key-value metadata inspection | YouTube metadata, OpenGraph scrapers, HTTP inspectors |
+| `tool_starter_templates/transcript_viewer_workspace.html` | URL / source fetch, dialogue search, timestamped viewer, SRT/VTT export | YouTube transcripts, subtitle converters, podcast captioning |
+
+### Example: Extending a Starter Template
+
+```html
+{% extends "tool_starter_templates/file_batch_workspace.html" %}
+
+{% block tool_name %}SVG Optimizer{% endblock %}
+{% block tool_name_badge %}SVG Optimizer{% endblock %}
+{% block tool_icon %}vector_graphics{% endblock %}
+{% block tool_header_title %}SVG Vector Optimizer{% endblock %}
+{% block tool_description %}Clean, minify, and strip unused metadata from SVG graphics locally.{% endblock %}
+
+{% block settings_form_fields %}
+  <label class="block font-label-sm text-label-sm text-on-surface mb-1">Minification Level</label>
+  <select class="w-full h-9 px-3 rounded-lg bg-surface-container-low border border-outline-variant/40">
+    <option>Aggressive (Remove all metadata)</option>
+    <option>Safe (Preserve viewBox & dimensions)</option>
+  </select>
+{% endblock %}
+```
+

@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+
+{% block title %}{{ category }} Tools — my_toolkit{% endblock %}
+
+{% block breadcrumbs %}
+  <a href="{% url 'home' %}" class="hover:text-on-surface transition-colors">Categories</a>
+  <span class="text-outline-variant">/</span>
+  <span class="text-on-surface font-semibold truncate">{{ category }}</span>
+{% endblock %}
+
+{% block content %}
+<div class="px-gutter-lg py-space-xl max-w-7xl w-full mx-auto space-y-space-xl">
+  <!-- Top Header & Category Meta -->
+  <div class="flex flex-col md:flex-row md:items-end justify-between gap-space-lg">
+    <div class="space-y-space-xs">
+      <div class="flex items-center gap-space-xs font-label-sm text-label-sm text-outline">
+        <a href="{% url 'home' %}" class="hover:text-on-surface transition-colors">Workspace</a>
+        <span>/</span>
+        <a href="{% url 'home' %}" class="hover:text-on-surface transition-colors">Categories</a>
+        <span>/</span>
+        <span class="text-primary font-medium">{{ category }}</span>
+      </div>
+
+      <div class="flex items-baseline gap-space-md">
+        <h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">{{ category }} Tools</h1>
+        <span class="font-code-sm text-code-sm px-2 py-0.5 rounded-full bg-surface-container-high text-primary font-medium">
+          {{ total_in_category }} Available
+        </span>
+      </div>
+
+      <p class="font-body-md text-body-md text-on-surface-variant max-w-2xl">
+        Local utilities categorized under {{ category }}. All tools run locally in your browser and on your loopback server.
+      </p>
+    </div>
+
+    <!-- Quick engine status pill -->
+    <div class="flex items-center gap-space-md shrink-0">
+      <div class="bg-surface-container-lowest p-space-sm px-space-md rounded-xl shadow-sm border border-outline-variant/30 flex items-center gap-space-md">
+        <div class="flex flex-col">
+          <span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Storage Engine</span>
+          <span class="font-code-sm text-code-sm text-on-surface font-semibold flex items-center gap-1.5 mt-0.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            Local Active
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter & Search Toolbar -->
+  <div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm border border-outline-variant/30 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-space-md">
+    <div class="relative flex-1 max-w-lg">
+      <span class="material-symbols-outlined text-outline absolute left-3 top-1/2 -translate-y-1/2 text-xl pointer-events-none">search</span>
+      <input
+        type="text"
+        id="tool-search"
+        placeholder="Filter tools in {{ category }}..."
+        class="w-full h-9 pl-9 pr-4 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+      >
+    </div>
+
+    <div class="flex items-center gap-2">
+      <a href="{% url 'home' %}" class="px-space-md py-1.5 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface-variant font-label-md text-label-md transition-colors flex items-center gap-1">
+        <span class="material-symbols-outlined text-base">apps</span>
+        <span>View all categories</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- No search results notification -->
+  <div id="no-search-results" class="hidden rounded-xl border border-outline-variant/40 bg-surface-container-lowest p-8 text-center text-body-md text-on-surface-variant shadow-sm">
+    No tools match your filter criteria.
+  </div>
+
+  <!-- Category Tools Grid -->
+  {% if tools %}
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-space-lg">
+      {% for tool in tools %}
+        <div
+          data-tool-card
+          data-tool-slug="{{ tool.slug }}"
+          data-tool-name="{{ tool.name }}"
+          data-tool-description="{{ tool.description }}"
+          data-tool-category="{{ tool.category }}"
+          data-tool-keywords="{% for kw in tool.keywords %}{{ kw }} {% endfor %}"
+          class="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm hover:shadow-md transition-all duration-200 border border-outline-variant/30 flex flex-col justify-between group"
+        >
+          <div>
+            <div class="flex items-start justify-between gap-space-sm mb-space-md">
+              <div class="w-9 h-9 rounded-lg bg-surface-container flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-on-primary transition-colors">
+                <span class="material-symbols-outlined text-lg">build</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button
+                  data-favorite-btn
+                  data-tool-slug="{{ tool.slug }}"
+                  class="p-1 rounded text-outline hover:text-amber-500 transition-colors"
+                  title="Bookmark tool"
+                >
+                  <span class="material-symbols-outlined text-base">star</span>
+                </button>
+              </div>
+            </div>
+
+            <a href="/tools/{{ tool.slug }}/" class="focus:outline-none">
+              <h3 class="font-headline-sm text-headline-sm text-on-surface font-semibold group-hover:text-primary transition-colors">
+                {{ tool.name }}
+              </h3>
+            </a>
+
+            <p class="font-body-sm text-body-sm text-on-surface-variant mt-1.5 line-clamp-2">
+              {{ tool.description }}
+            </p>
+          </div>
+
+          <div class="mt-space-lg pt-space-sm border-t border-outline-variant/20 flex items-center justify-between">
+            <div class="font-code-sm text-code-sm text-outline truncate max-w-[200px]">
+              {% for kw in tool.keywords %}
+                {{ kw|upper }}{% if not forloop.last %} • {% endif %}
+              {% empty %}
+                LOCAL
+              {% endfor %}
+            </div>
+            <a
+              href="/tools/{{ tool.slug }}/"
+              class="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform text-primary font-bold"
+              title="Launch tool"
+            >
+              arrow_forward
+            </a>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <!-- Empty Category State -->
+    <div class="rounded-xl border border-dashed border-outline-variant/80 bg-surface-container-lowest p-8 text-center sm:p-14 shadow-sm">
+      <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-container text-primary shadow-sm">
+        <span class="material-symbols-outlined text-3xl">category</span>
+      </div>
+
+      <h2 class="mt-4 font-headline-md text-headline-md text-on-surface tracking-tight">No tools registered in {{ category }} yet</h2>
+      <p class="mx-auto mt-2 max-w-md text-body-md text-on-surface-variant">
+        To add a tool to this category, declare <code class="font-code-sm text-primary">category="{{ category }}"</code> in its <code class="font-code-sm text-primary">ToolManifest</code>.
+      </p>
+
+      <div class="mt-6 flex justify-center">
+        <a
+          href="{% url 'home' %}"
+          class="inline-flex items-center gap-2 px-space-md py-2 rounded-lg bg-primary hover:bg-primary-container text-on-primary font-label-md text-label-md shadow-sm transition-colors"
+        >
+          <span class="material-symbols-outlined text-base">arrow_back</span>
+          <span>Return to All Tools</span>
+        </a>
+      </div>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

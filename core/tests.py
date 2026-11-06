@@ -51,7 +51,7 @@ class HomePageScaffoldTests(TestCase):
         content = response.content.decode('utf-8')
         self.assertIn('my_toolkit', content)
         self.assertIn('No tools registered yet', content)
-        self.assertIn('docs/adding-a-tool.md', content)
+        self.assertIn('tools/', content)
 
     def test_tailwind_cdn_present(self):
         response = self.client.get('/')
@@ -59,9 +59,14 @@ class HomePageScaffoldTests(TestCase):
         expected_script = '<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>'
         self.assertIn(expected_script, content)
 
-    def test_static_assets_linked(self):
+    def test_stitch_design_assets_and_command_palette(self):
         response = self.client.get('/')
         content = response.content.decode('utf-8')
+        self.assertIn('Inter', content)
+        self.assertIn('JetBrains+Mono', content)
+        self.assertIn('Material+Symbols+Outlined', content)
+        self.assertIn('tailwind.config =', content)
+        self.assertIn('id="command-palette-backdrop"', content)
         self.assertIn('css/app.css', content)
         self.assertIn('js/app.js', content)
 
@@ -272,16 +277,16 @@ class DynamicToolIntegrationTests(TestCase):
             # Filter by category
             res_cat = self.client.get('/?category=Audio')
             self.assertEqual(res_cat.status_code, 200)
-            content_cat = res_cat.content.decode('utf-8')
-            self.assertIn('Demo Audio Converter', content_cat)
-            self.assertNotIn('Demo Image Resizer', content_cat)
+            cat_tool_names = [t.name for t in res_cat.context['tools']]
+            self.assertIn('Demo Audio Converter', cat_tool_names)
+            self.assertNotIn('Demo Image Resizer', cat_tool_names)
 
             # Filter by keyword query
             res_q = self.client.get('/?q=resize')
             self.assertEqual(res_q.status_code, 200)
-            content_q = res_q.content.decode('utf-8')
-            self.assertIn('Demo Image Resizer', content_q)
-            self.assertNotIn('Demo Audio Converter', content_q)
+            q_tool_names = [t.name for t in res_q.context['tools']]
+            self.assertIn('Demo Image Resizer', q_tool_names)
+            self.assertNotIn('Demo Audio Converter', q_tool_names)
 
     def test_tool_route_execution(self):
         with override_settings(TOOL_MANIFESTS=['tools.demo.manifest:TOOLS']):
@@ -298,3 +303,41 @@ class DynamicToolIntegrationTests(TestCase):
         import my_toolkit.urls
         importlib.reload(my_toolkit.urls)
         clear_url_caches()
+
+
+class PlatformViewsTests(TestCase):
+    """Verify core platform views (saved results, categories)."""
+
+    def setUp(self):
+        self.client = Client()
+
+    def test_saved_results_renders(self):
+        response = self.client.get('/saved-results/')
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode('utf-8')
+        self.assertIn('Saved Results', content)
+        self.assertIn('No saved results yet', content)
+
+    def test_category_view_renders(self):
+        response = self.client.get('/category/Media/')
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode('utf-8')
+        self.assertIn('Media Tools', content)
+
+
+class StarterTemplatesTests(TestCase):
+    """Verify that all 4 reusable tool workspace starter templates compile and render without errors."""
+
+    def test_starter_templates_render(self):
+        from django.template.loader import render_to_string
+        starter_templates = [
+            'tool_starter_templates/file_batch_workspace.html',
+            'tool_starter_templates/text_media_workspace.html',
+            'tool_starter_templates/url_inspector_workspace.html',
+            'tool_starter_templates/transcript_viewer_workspace.html',
+        ]
+        for tmpl in starter_templates:
+            with self.subTest(template=tmpl):
+                rendered = render_to_string(tmpl, {})
+                self.assertIn('my_toolkit', rendered)
+                self.assertIn('Workspace', rendered)

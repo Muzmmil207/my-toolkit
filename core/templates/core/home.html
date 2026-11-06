@@ -1,146 +1,188 @@
 {% extends "base.html" %}
 
-{% block title %}Home — My Toolkit{% endblock %}
+{% block title %}All Tools — my_toolkit{% endblock %}
+
+{% block breadcrumbs %}
+  <span class="text-on-surface font-semibold truncate">All Tools</span>
+{% endblock %}
 
 {% block content %}
-<div class="space-y-8">
-  <!-- Hero Section -->
-  <div class="border-b border-slate-200 pb-6">
-    <h1 class="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-      Local Utilities Toolkit
-    </h1>
-    <p class="mt-2 text-base text-slate-600 max-w-2xl">
-      A private, locally run collection of single-purpose utilities and workflow tools.
-    </p>
+<div class="w-full max-w-7xl mx-auto px-gutter-lg py-space-xl flex flex-col gap-space-2xl">
+
+  <!-- Workspace Header & Focal Search Unit -->
+  <div class="flex flex-col gap-space-lg">
+    <div class="flex flex-col">
+      <h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">Your tools, all in one place</h1>
+      <p class="font-body-md text-body-md text-on-surface-variant mt-0.5">Fast, local utilities running directly in your workspace.</p>
+    </div>
+
+    <!-- High-Priority Workspace Search Bar -->
+    <div class="relative w-full shadow-sm rounded-xl bg-surface-container-lowest transition-all duration-150 focus-within:shadow-md border border-outline-variant/50">
+      <div class="flex items-center px-space-md py-2.5 gap-space-md">
+        <span class="material-symbols-outlined text-outline text-xl shrink-0 select-none">search</span>
+        <input
+          type="text"
+          id="workspace-search"
+          name="q"
+          value="{{ query }}"
+          placeholder='What do you need to do? Try "convert PNG to WebP"…'
+          class="w-full bg-transparent font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none"
+        >
+        <div class="flex items-center gap-1 shrink-0 select-none">
+          <kbd class="font-code-sm text-code-sm px-1.5 py-0.5 rounded bg-surface-container-low text-on-surface-variant">⌘K</kbd>
+          <span class="text-outline-variant font-code-sm text-code-sm">/</span>
+          <kbd class="font-code-sm text-code-sm px-1.5 py-0.5 rounded bg-surface-container-low text-on-surface-variant">/</kbd>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Category Selectors -->
+    {% if total_tools_count > 0 %}
+      <div class="flex items-center gap-space-xs overflow-x-auto no-scrollbar py-0.5">
+        <a href="{% url 'home' %}" class="px-space-md py-1 rounded-full font-label-md text-label-md shrink-0 shadow-sm flex items-center gap-1.5 transition-colors {% if not selected_category and not filter_type %}bg-primary text-on-primary{% else %}bg-surface-container-low hover:bg-surface-container text-on-surface-variant{% endif %}">
+          <span>All</span>
+          <span class="font-code-sm text-code-sm opacity-80">{{ total_tools_count }}</span>
+        </a>
+        <a href="{% url 'home' %}?filter=favorites" class="px-space-md py-1 rounded-full font-label-md text-label-md shrink-0 transition-colors flex items-center gap-1.5 {% if filter_type == 'favorites' %}bg-primary text-on-primary{% else %}bg-surface-container-low hover:bg-surface-container text-on-surface-variant{% endif %}">
+          <span class="material-symbols-outlined text-sm leading-none" style="font-variation-settings: 'FILL' 1;">star</span>
+          <span>Favorites</span>
+        </a>
+        {% for cat in category_list %}
+          <a href="{% url 'home' %}?category={{ cat.name|urlencode }}" class="px-space-md py-1 rounded-full font-label-md text-label-md shrink-0 transition-colors flex items-center gap-1.5 {% if selected_category == cat.name %}bg-primary text-on-primary{% else %}bg-surface-container-low hover:bg-surface-container text-on-surface-variant{% endif %}">
+            <span>{{ cat.name }}</span>
+            <span class="font-code-sm text-code-sm text-outline">{{ cat.count }}</span>
+          </a>
+        {% endfor %}
+      </div>
+    {% endif %}
   </div>
 
   {% if total_tools_count == 0 %}
-    <!-- Designed Empty State -->
-    <div class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center sm:p-12">
-      <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
-        <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
-        </svg>
+    <!-- Designed Empty State (Calm Stitch UI) -->
+    <div class="rounded-xl border border-dashed border-outline-variant/80 bg-surface-container-lowest p-8 text-center sm:p-14 shadow-sm">
+      <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-container text-primary shadow-sm">
+        <span class="material-symbols-outlined text-3xl">build_circle</span>
       </div>
-      
-      <h2 class="mt-4 text-lg font-semibold text-slate-900">No tools registered yet</h2>
-      <p class="mx-auto mt-2 max-w-md text-sm text-slate-500">
-        The platform foundation is initialized and ready. Tools can be added as modular Django apps under <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-800">tools/</code>.
+
+      <h2 class="mt-4 font-headline-md text-headline-md text-on-surface tracking-tight">No tools registered yet</h2>
+      <p class="mx-auto mt-2 max-w-lg text-body-md text-on-surface-variant">
+        The workspace foundation and design system are initialized and ready. Tools can be added as modular Django apps under <code class="rounded bg-surface-container px-1.5 py-0.5 font-code-sm text-code-sm text-primary">tools/</code>.
       </p>
 
-      <div class="mx-auto mt-6 max-w-lg rounded-lg border border-slate-200 bg-slate-50 p-4 text-left">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Quick Start for Adding Tools</h3>
-        <ol class="mt-2 list-decimal space-y-1.5 pl-4 text-xs text-slate-700">
-          <li>Create an app under <code class="font-mono text-indigo-600">tools/&lt;app_name&gt;/</code> (one app can host multiple tools).</li>
-          <li>Export <code class="font-mono text-indigo-600">ToolManifest</code> in <code class="font-mono text-indigo-600">manifest.py</code>.</li>
-          <li>Add the app to <code class="font-mono text-indigo-600">INSTALLED_APPS</code> and manifest to <code class="font-mono text-indigo-600">TOOL_MANIFESTS</code> in <code class="font-mono text-indigo-600">settings.py</code>.</li>
-          <li>See detailed contract in <code class="font-mono text-indigo-600">docs/adding-a-tool.md</code>.</li>
+      <div class="mx-auto mt-6 max-w-lg rounded-xl border border-outline-variant/40 bg-surface-container-low p-space-md text-left">
+        <h3 class="font-label-sm text-label-sm font-semibold uppercase tracking-wider text-outline">How to register a tool</h3>
+        <ol class="mt-2 list-decimal space-y-1.5 pl-4 font-body-sm text-body-sm text-on-surface">
+          <li>Create a tool app under <code class="font-code-sm text-primary">tools/&lt;app_name&gt;/</code> (one app can host multiple tools).</li>
+          <li>Export a <code class="font-code-sm text-primary">ToolManifest</code> in <code class="font-code-sm text-primary">manifest.py</code>.</li>
+          <li>Register the manifest in <code class="font-code-sm text-primary">TOOL_MANIFESTS</code> in <code class="font-code-sm text-primary">my_toolkit/settings.py</code>.</li>
+          <li>Use the starter templates in <code class="font-code-sm text-primary">templates/tool_starter_templates/</code>.</li>
         </ol>
       </div>
     </div>
   {% else %}
-    <!-- Filter and Search Controls -->
-    <div class="space-y-4">
-      <div class="flex flex-col sm:flex-row gap-4 justify-between items-stretch sm:items-center">
-        <!-- Search bar -->
-        <div class="relative flex-1 max-w-md">
-          <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-          </div>
-          <input
-            type="search"
-            id="tool-search"
-            name="q"
-            value="{{ query }}"
-            placeholder="Search tools (press '/' to focus)..."
-            class="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-4 text-sm placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-          >
+    <!-- Recently Used Section (hydrated client-side from localStorage) -->
+    <div id="recents-section" class="flex flex-col gap-space-md hidden">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-space-sm">
+          <span class="material-symbols-outlined text-outline text-lg">history</span>
+          <h2 class="font-headline-sm text-headline-sm text-on-surface tracking-tight">Recently used</h2>
         </div>
+      </div>
+      <div id="recents-grid" class="grid grid-cols-1 md:grid-cols-3 gap-space-md">
+        <!-- Injected via app.js -->
+      </div>
+    </div>
 
-        <!-- Category pills -->
-        {% if categories %}
-          <div class="flex flex-wrap items-center gap-2">
-            <a
-              href="{% url 'home' %}"
-              class="inline-flex items-center rounded-full px-3 py-1 text-xs font-medium transition-colors {% if not selected_category %}bg-indigo-600 text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}"
-            >
-              All
-            </a>
-            {% for cat in categories %}
-              <a
-                href="{% url 'home' %}?category={{ cat|urlencode }}"
-                class="inline-flex items-center rounded-full px-3 py-1 text-xs font-medium transition-colors {% if selected_category == cat %}bg-indigo-600 text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}"
-              >
-                {{ cat }}
-              </a>
-            {% endfor %}
-          </div>
-        {% endif %}
+    <!-- Main Tool Directory Section -->
+    <div class="flex flex-col gap-space-md">
+      <!-- Section Controls Bar -->
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-space-sm pb-1">
+        <div class="flex items-baseline gap-space-sm">
+          <h2 class="font-headline-sm text-headline-sm text-on-surface tracking-tight">
+            {% if filter_type == 'favorites' %}Favorites
+            {% elif selected_category %}{{ selected_category }}
+            {% else %}All tools{% endif %}
+          </h2>
+          <span class="font-code-sm text-code-sm text-outline">{{ tools|length }} tool{{ tools|length|pluralize }}</span>
+        </div>
       </div>
 
-      <!-- Live Search No-results Container -->
-      <div id="no-search-results" class="hidden rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+      <!-- No live search results message -->
+      <div id="no-search-results" class="hidden rounded-xl border border-outline-variant/40 bg-surface-container-lowest p-8 text-center text-body-md text-on-surface-variant shadow-sm">
         No tools match your search criteria.
       </div>
 
       <!-- Tools Grid -->
-      <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3" id="tools-grid">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-space-lg" id="tools-grid">
         {% for tool in tools %}
           <div
             data-tool-card
+            data-tool-slug="{{ tool.slug }}"
             data-tool-name="{{ tool.name }}"
             data-tool-description="{{ tool.description }}"
             data-tool-category="{{ tool.category }}"
             data-tool-keywords="{% for kw in tool.keywords %}{{ kw }} {% endfor %}"
-            class="group flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-slate-300 hover:shadow-md"
+            class="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm hover:shadow-md transition-all duration-200 border border-outline-variant/30 flex flex-col justify-between group"
           >
             <div>
-              <div class="flex items-center justify-between gap-2">
-                <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
-                  {{ tool.category }}
-                </span>
-                <span class="font-mono text-xs text-slate-400">#{{ tool.order }}</span>
+              <div class="flex items-start justify-between gap-space-sm mb-space-md">
+                <div class="w-9 h-9 rounded-lg bg-surface-container flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-on-primary transition-colors">
+                  <span class="material-symbols-outlined text-lg">
+                    {% if 'image' in tool.category|lower %}image
+                    {% elif 'video' in tool.category|lower or 'youtube' in tool.category|lower %}smart_display
+                    {% elif 'audio' in tool.category|lower or 'speech' in tool.category|lower %}graphic_eq
+                    {% elif 'text' in tool.category|lower %}notes
+                    {% elif 'doc' in tool.category|lower or 'pdf' in tool.category|lower %}description
+                    {% else %}build{% endif %}
+                  </span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-code-sm text-code-sm text-on-surface-variant bg-surface-container-low px-2 py-0.5 rounded uppercase">
+                    {{ tool.category }}
+                  </span>
+                  <button
+                    data-favorite-btn
+                    data-tool-slug="{{ tool.slug }}"
+                    class="p-1 rounded text-outline hover:text-amber-500 transition-colors"
+                    title="Bookmark tool"
+                  >
+                    <span class="material-symbols-outlined text-base">star</span>
+                  </button>
+                </div>
               </div>
-              
-              <h3 class="mt-3 text-lg font-semibold text-slate-900 group-hover:text-indigo-600 transition-colors">
-                <a href="/tools/{{ tool.slug }}/" class="focus:outline-none">
+
+              <a href="/tools/{{ tool.slug }}/" class="focus:outline-none">
+                <h3 class="font-headline-sm text-headline-sm text-on-surface font-semibold group-hover:text-primary transition-colors">
                   {{ tool.name }}
-                </a>
-              </h3>
-              
-              <p class="mt-2 text-sm text-slate-600 line-clamp-3">
+                </h3>
+              </a>
+
+              <p class="font-body-sm text-body-sm text-on-surface-variant mt-1.5 line-clamp-2">
                 {{ tool.description }}
               </p>
-
-              {% if tool.keywords %}
-                <div class="mt-3 flex flex-wrap gap-1.5">
-                  {% for kw in tool.keywords %}
-                    <span class="inline-flex items-center rounded bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-500 ring-1 ring-inset ring-slate-200">
-                      {{ kw }}
-                    </span>
-                  {% endfor %}
-                </div>
-              {% endif %}
             </div>
 
-            <div class="mt-6 pt-4 border-t border-slate-100">
+            <div class="mt-space-lg pt-space-sm border-t border-outline-variant/20 flex items-center justify-between">
+              <div class="font-code-sm text-code-sm text-outline truncate max-w-[200px]">
+                {% for kw in tool.keywords %}
+                  {{ kw|upper }}{% if not forloop.last %} • {% endif %}
+                {% empty %}
+                  LOCAL
+                {% endfor %}
+              </div>
               <a
                 href="/tools/{{ tool.slug }}/"
-                class="inline-flex w-full items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-600 transition-colors"
+                class="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform text-primary font-bold"
+                title="Launch tool"
               >
-                Open Tool &rarr;
+                arrow_forward
               </a>
             </div>
-          </div>
-        {% empty %}
-          <div class="col-span-full rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-            No tools found for the selected filter.
           </div>
         {% endfor %}
       </div>
     </div>
   {% endif %}
+
 </div>
 {% endblock %}

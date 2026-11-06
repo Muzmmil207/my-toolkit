@@ -1,56 +1,285 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en" class="h-full bg-slate-50 text-slate-900 antialiased">
+<html lang="en" class="h-full bg-surface text-on-surface antialiased">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}my_toolkit{% endblock %} — Local Utilities</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="shell-type" content="web_dashboard">
+  <title>{% block title %}my_toolkit{% endblock %} — Local Workspace</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   
+  <!-- Material Symbols Outlined -->
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+
   <!-- Tailwind CSS Play CDN -->
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-  
-  <!-- Custom project CSS -->
+
+  <!-- Stitch Calm Utility Workspace Tailwind Configuration -->
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "surface": "#f8f9ff",
+            "surface-dim": "#cbdbf5",
+            "surface-bright": "#f8f9ff",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#eff4ff",
+            "surface-container": "#e5eeff",
+            "surface-container-high": "#dce9ff",
+            "surface-container-highest": "#d3e4fe",
+            "on-surface": "#0b1c30",
+            "on-surface-variant": "#434655",
+            "inverse-surface": "#213145",
+            "inverse-on-surface": "#eaf1ff",
+            "outline": "#737686",
+            "outline-variant": "#c3c6d7",
+            "surface-tint": "#0053db",
+            "primary": "#004ac6",
+            "on-primary": "#ffffff",
+            "primary-container": "#2563eb",
+            "on-primary-container": "#eeefff",
+            "inverse-primary": "#b4c5ff",
+            "secondary": "#4b41e1",
+            "on-secondary": "#ffffff",
+            "secondary-container": "#645efb",
+            "on-secondary-container": "#fffbff",
+            "tertiary": "#943700",
+            "on-tertiary": "#ffffff",
+            "tertiary-container": "#bc4800",
+            "on-tertiary-container": "#ffede6",
+            "error": "#ba1a1a",
+            "on-error": "#ffffff",
+            "error-container": "#ffdad6",
+            "on-error-container": "#93000a",
+            "background": "#f8f9ff",
+            "on-background": "#0b1c30",
+            "surface-variant": "#d3e4fe"
+          },
+          borderRadius: {
+            "DEFAULT": "0.125rem",
+            "sm": "0.125rem",
+            "md": "0.375rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          spacing: {
+            "gutter": "1rem",
+            "gutter-lg": "1.5rem",
+            "margin": "1rem",
+            "margin-lg": "2rem",
+            "space-2xs": "0.125rem",
+            "space-xs": "0.25rem",
+            "space-sm": "0.5rem",
+            "space-md": "0.75rem",
+            "space-lg": "1rem",
+            "space-xl": "1.5rem",
+            "space-2xl": "2rem"
+          },
+          fontFamily: {
+            "headline-lg": ["Inter", "sans-serif"],
+            "headline-md": ["Inter", "sans-serif"],
+            "headline-sm": ["Inter", "sans-serif"],
+            "body-lg": ["Inter", "sans-serif"],
+            "body-md": ["Inter", "sans-serif"],
+            "body-sm": ["Inter", "sans-serif"],
+            "label-md": ["Inter", "sans-serif"],
+            "label-sm": ["Inter", "sans-serif"],
+            "code-md": ["JetBrains Mono", "monospace"],
+            "code-sm": ["JetBrains Mono", "monospace"]
+          },
+          fontSize: {
+            "headline-lg": ["1.75rem", { lineHeight: "2.25rem", letterSpacing: "-0.02em", fontWeight: "600" }],
+            "headline-md": ["1.25rem", { lineHeight: "1.75rem", letterSpacing: "-0.015em", fontWeight: "600" }],
+            "headline-sm": ["1rem", { lineHeight: "1.5rem", letterSpacing: "-0.01em", fontWeight: "600" }],
+            "body-lg": ["1rem", { lineHeight: "1.5rem", fontWeight: "400" }],
+            "body-md": ["0.875rem", { lineHeight: "1.375rem", fontWeight: "400" }],
+            "body-sm": ["0.75rem", { lineHeight: "1.125rem", fontWeight: "400" }],
+            "label-md": ["0.875rem", { lineHeight: "1.25rem", fontWeight: "500" }],
+            "label-sm": ["0.75rem", { lineHeight: "1rem", letterSpacing: "0.01em", fontWeight: "500" }],
+            "code-md": ["0.875rem", { lineHeight: "1.5rem", fontWeight: "400" }],
+            "code-sm": ["0.75rem", { lineHeight: "1.25rem", fontWeight: "400" }]
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Custom CSS -->
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
-  
+
   {% block head_extra %}{% endblock %}
 </head>
-<body class="flex min-h-full flex-col">
-  <!-- Top Navigation -->
-  <header class="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-    <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-      <div class="flex items-center gap-3">
-        <a href="{% url 'home' %}" class="flex items-center gap-2 font-mono text-lg font-bold tracking-tight text-slate-900 hover:text-indigo-600">
-          <svg class="h-6 w-6 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
-          </svg>
-          <span>my_toolkit</span>
-        </a>
-        <span class="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-700/10">
-          Local
-        </span>
-      </div>
+<body class="bg-surface font-body-md text-body-md text-on-surface antialiased flex flex-col min-h-screen">
 
-      <nav class="flex items-center gap-4 text-sm font-medium text-slate-600">
-        <a href="{% url 'home' %}" class="hover:text-slate-900">All Tools</a>
-        {% block nav_extra %}{% endblock %}
+  <!-- Left Sidebar Navigation (240px / w-60) -->
+  <aside class="fixed left-0 top-0 h-full w-60 bg-surface-container-low border-r border-outline-variant/40 z-50 flex flex-col justify-between select-none">
+    <div class="flex flex-col flex-1 overflow-y-auto">
+      <!-- App Brand Header -->
+      <a href="{% url 'home' %}" class="h-14 px-space-md flex items-center gap-space-sm border-b border-outline-variant/40 bg-surface-container-lowest/60 backdrop-blur-sm group">
+        <div class="w-8 h-8 rounded-lg bg-primary-container text-on-primary flex items-center justify-center font-bold shadow-sm group-hover:scale-105 transition-transform">
+          <span class="material-symbols-outlined text-xl leading-none">grid_view</span>
+        </div>
+        <div class="flex flex-col min-w-0 leading-none">
+          <span class="font-headline-sm text-headline-sm text-on-surface tracking-tight truncate">my_toolkit</span>
+          <span class="font-label-sm text-label-sm text-outline mt-0.5 truncate">Local Workspace</span>
+        </div>
+      </a>
+
+      <!-- Navigation Links -->
+      <div class="p-space-sm space-y-space-md">
+        <!-- Main Platform Navigation -->
+        <nav class="space-y-space-2xs">
+          <a href="{% url 'home' %}" class="flex items-center gap-space-sm px-space-sm py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-label-md text-label-md {% if request.path == '/' and not request.GET.filter %}bg-surface-container-highest text-primary font-semibold{% endif %}">
+            <span class="material-symbols-outlined text-lg leading-none">home</span>
+            <span>Home / All tools</span>
+          </a>
+          <a href="{% url 'home' %}?filter=favorites" class="flex items-center gap-space-sm px-space-sm py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-label-md text-label-md {% if request.GET.filter == 'favorites' %}bg-surface-container-highest text-primary font-semibold{% endif %}">
+            <span class="material-symbols-outlined text-lg leading-none">star</span>
+            <span>Favorites</span>
+          </a>
+          <a href="{% url 'saved_results' %}" class="flex items-center gap-space-sm px-space-sm py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-label-md text-label-md {% if '/saved-results/' in request.path %}bg-surface-container-highest text-primary font-semibold{% endif %}">
+            <span class="material-symbols-outlined text-lg leading-none">history</span>
+            <span>Saved results</span>
+          </a>
+        </nav>
+
+        <div class="h-px bg-outline-variant/40 mx-space-2xs"></div>
+
+        <!-- Categories Section -->
+        <div>
+          <div class="px-space-sm py-1 text-on-surface-variant/70 font-label-sm text-label-sm uppercase tracking-wider font-semibold">
+            Categories
+          </div>
+          <nav class="space-y-space-2xs mt-1">
+            {% if all_categories %}
+              {% for cat in all_categories %}
+                <a href="{% url 'category_view' cat %}" class="flex items-center justify-between px-space-sm py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-label-md text-label-md group">
+                  <div class="flex items-center gap-space-sm truncate">
+                    <span class="material-symbols-outlined text-lg leading-none text-outline group-hover:text-on-surface">
+                      {% if 'image' in cat|lower %}image
+                      {% elif 'video' in cat|lower or 'youtube' in cat|lower %}smart_display
+                      {% elif 'audio' in cat|lower or 'speech' in cat|lower %}graphic_eq
+                      {% elif 'text' in cat|lower %}notes
+                      {% elif 'doc' in cat|lower or 'pdf' in cat|lower %}description
+                      {% elif 'dev' in cat|lower or 'code' in cat|lower %}terminal
+                      {% else %}category{% endif %}
+                    </span>
+                    <span class="truncate">{{ cat }}</span>
+                  </div>
+                  <span class="material-symbols-outlined text-sm leading-none text-outline group-hover:translate-x-0.5 transition-transform">chevron_right</span>
+                </a>
+              {% endfor %}
+            {% else %}
+              <!-- Default category list indicators when no tools registered yet -->
+              <a href="{% url 'category_view' 'Media' %}" class="flex items-center justify-between px-space-sm py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-label-md text-label-md group">
+                <div class="flex items-center gap-space-sm truncate">
+                  <span class="material-symbols-outlined text-lg leading-none text-outline">image</span>
+                  <span class="truncate">Media</span>
+                </div>
+                <span class="material-symbols-outlined text-sm leading-none text-outline">chevron_right</span>
+              </a>
+              <a href="{% url 'category_view' 'Audio' %}" class="flex items-center justify-between px-space-sm py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-label-md text-label-md group">
+                <div class="flex items-center gap-space-sm truncate">
+                  <span class="material-symbols-outlined text-lg leading-none text-outline">graphic_eq</span>
+                  <span class="truncate">Audio</span>
+                </div>
+                <span class="material-symbols-outlined text-sm leading-none text-outline">chevron_right</span>
+              </a>
+              <a href="{% url 'category_view' 'Text' %}" class="flex items-center justify-between px-space-sm py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-label-md text-label-md group">
+                <div class="flex items-center gap-space-sm truncate">
+                  <span class="material-symbols-outlined text-lg leading-none text-outline">notes</span>
+                  <span class="truncate">Text</span>
+                </div>
+                <span class="material-symbols-outlined text-sm leading-none text-outline">chevron_right</span>
+              </a>
+            {% endif %}
+          </nav>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Status Panel -->
+    <div class="p-space-sm border-t border-outline-variant/40 bg-surface-container-lowest/40 space-y-space-xs">
+      <div class="px-space-sm py-1 rounded bg-surface-container/60 flex items-center justify-between">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+          <span class="font-label-sm text-label-sm text-on-surface-variant truncate">Local storage active</span>
+        </div>
+        <span class="font-code-sm text-code-sm text-outline shrink-0">127.0.0.1</span>
+      </div>
+      <nav class="space-y-space-2xs">
+        <button id="open-palette-sidebar-btn" class="w-full flex items-center justify-between px-space-sm py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-label-md text-label-md">
+          <div class="flex items-center gap-space-sm">
+            <span class="material-symbols-outlined text-lg leading-none">search</span>
+            <span>Command Palette</span>
+          </div>
+          <kbd class="font-code-sm text-code-sm px-1 py-0.5 rounded bg-surface-container border border-outline-variant/60 text-outline">⌘K</kbd>
+        </button>
       </nav>
+    </div>
+  </aside>
+
+  <!-- Top Sticky Navigation Bar (52px / h-14) -->
+  <header class="fixed top-0 left-60 right-0 h-14 bg-surface-container-lowest border-b border-outline-variant/40 z-40 flex items-center justify-between px-gutter-lg">
+    <!-- Breadcrumbs -->
+    <div class="flex items-center gap-space-sm font-label-md text-label-md text-on-surface-variant min-w-0">
+      <a href="{% url 'home' %}" class="text-outline hover:text-on-surface transition-colors">Workspace</a>
+      <span class="text-outline-variant">/</span>
+      {% block breadcrumbs %}
+        <span class="text-on-surface font-semibold truncate">All Tools</span>
+      {% endblock %}
+    </div>
+
+    <!-- Right Actions Bar -->
+    <div class="flex items-center gap-space-md">
+      <!-- Global Search Command Palette Button -->
+      <button id="topbar-search-btn" class="h-8 px-space-md bg-surface-container-low hover:bg-surface-container hover:text-on-surface transition-colors border border-outline-variant/60 rounded-lg flex items-center gap-space-md text-outline focus:outline-none focus:ring-2 focus:ring-primary/40">
+        <div class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-base leading-none">search</span>
+          <span class="font-label-sm text-label-sm text-on-surface-variant">Search tools or actions...</span>
+        </div>
+        <div class="flex items-center gap-0.5 ml-space-md">
+          <kbd class="font-code-sm text-code-sm px-1.5 py-0.5 rounded bg-surface-container border border-outline-variant text-on-surface-variant">⌘</kbd>
+          <kbd class="font-code-sm text-code-sm px-1.5 py-0.5 rounded bg-surface-container border border-outline-variant text-on-surface-variant">K</kbd>
+        </div>
+      </button>
+
+      <div class="h-4 w-px bg-outline-variant/60"></div>
+
+      <!-- Quick Action Badges -->
+      <div class="flex items-center gap-1">
+        <a href="{% url 'saved_results' %}" class="w-8 h-8 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" title="Saved Results">
+          <span class="material-symbols-outlined text-lg">history</span>
+        </a>
+      </div>
     </div>
   </header>
 
-  <!-- Main Content -->
-  <main class="flex-1">
-    <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+  <!-- Main Content Workspace (Offset by 240px sidebar and 56px topbar) -->
+  <main class="w-full pl-60 pt-14 flex-1 flex flex-col">
+    <div class="flex-1 w-full">
       {% block content %}{% endblock %}
     </div>
+
+    <!-- Platform Footer -->
+    <footer class="mt-auto border-t border-outline-variant/40 bg-surface-container-lowest/60 py-space-md px-gutter-lg text-xs text-outline flex items-center justify-between">
+      <span>my_toolkit &bull; Local-first utility workspace</span>
+      <span class="font-code-sm">127.0.0.1:8000</span>
+    </footer>
   </main>
 
-  <!-- Footer -->
-  <footer class="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
-    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
-      <p><span class="font-mono font-medium">my_toolkit</span> &bull; Local-first utility suite</p>
-      <p class="font-mono text-slate-400">127.0.0.1:8000</p>
-    </div>
-  </footer>
+  <!-- Command Palette Modal -->
+  {% include "components/command_palette.html" %}
+
+  <!-- Registered Tools JSON Payload for Client-Side Search -->
+  <script id="toolkit-tools-data" type="application/json">{{ tools_json|safe }}</script>
 
   <!-- Project JavaScript -->
   <script src="{% static 'js/app.js' %}"></script>

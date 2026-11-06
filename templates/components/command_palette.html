@@ -1,0 +1,50 @@
+<!-- Command Palette Modal (⌘K / Ctrl+K) -->
+<div id="command-palette-backdrop" class="fixed inset-0 bg-inverse-surface/30 backdrop-blur-[2px] z-50 hidden flex items-start justify-center pt-16 px-space-md transition-opacity duration-150" aria-modal="true" role="dialog">
+  <div id="command-palette-window" class="w-full max-w-[640px] bg-surface-container-lowest rounded-xl shadow-2xl border border-outline-variant/50 overflow-hidden flex flex-col">
+    <!-- Search Input Bar -->
+    <div class="flex items-center px-space-lg h-14 bg-surface-container-lowest border-b border-outline-variant/30 shrink-0 gap-space-md">
+      <span class="material-symbols-outlined text-primary text-xl select-none">search</span>
+      <input
+        type="text"
+        id="command-palette-input"
+        class="flex-1 bg-transparent font-headline-sm text-headline-sm text-on-surface placeholder:text-outline focus:outline-none tracking-tight"
+        placeholder="Search tools, actions, or jump to categories..."
+        autocomplete="off"
+        spellcheck="false"
+      >
+      <div class="flex items-center gap-space-xs shrink-0">
+        <button id="command-palette-clear" class="w-6 h-6 flex items-center justify-center rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors hidden" title="Clear search">
+          <span class="material-symbols-outlined text-base">close</span>
+        </button>
+        <span class="font-code-sm text-code-sm px-1.5 py-0.5 rounded bg-surface-container-low text-on-surface-variant font-medium select-none">
+          ESC
+        </span>
+      </div>
+    </div>
+
+    <!-- Results Container -->
+    <div id="command-palette-results" class="max-h-[440px] overflow-y-auto px-space-sm py-space-sm space-y-space-sm scroll-smooth">
+      <!-- Populated via static/js/app.js -->
+    </div>
+
+    <!-- Footer Hints -->
+    <div class="px-space-lg py-2.5 bg-surface-container-low/60 border-t border-outline-variant/30 flex items-center justify-between text-xs text-outline select-none">
+      <div class="flex items-center gap-3">
+        <span class="flex items-center gap-1">
+          <kbd class="font-code-sm px-1 py-0.5 rounded bg-surface-container-lowest border border-outline-variant/50">↑</kbd>
+          <kbd class="font-code-sm px-1 py-0.5 rounded bg-surface-container-lowest border border-outline-variant/50">↓</kbd>
+          Navigate
+        </span>
+        <span class="flex items-center gap-1">
+          <kbd class="font-code-sm px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant/50">↵</kbd>
+          Open
+        </span>
+        <span class="flex items-center gap-1">
+          <kbd class="font-code-sm px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant/50">esc</kbd>
+          Close
+        </span>
+      </div>
+      <span class="font-code-sm text-on-surface-variant">my_toolkit</span>
+    </div>
+  </div>
+</div>
