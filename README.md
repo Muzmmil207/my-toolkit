@@ -1,4 +1,4 @@
-# my_toolkit
+# My Toolkit
 
 A private, locally run collection of small personal utilities and developer tools built on Django and Tailwind CSS.
 
