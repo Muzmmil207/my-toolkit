@@ -2,11 +2,11 @@
 
 ## 1. Objective
 
-Set up the foundation for **`my_toolkit`**, a private, locally run collection of small utilities. The project will use Django so individual tools can store structured results and files when their requirements call for persistence.
+Set up the foundation for **`my_toolkit`**, a private, locally run collection of small utilities. The project will use Django so individual tools and tool apps can store structured results and files when their requirements call for persistence.
 
 **This assignment is a scaffold only.** The coding agent must prepare the project, establish the conventions and shared foundations needed to add tools later, and write an agent-friendly `README.md`. It must not implement any actual utility (image conversion, text-to-speech, YouTube tools, or otherwise).
 
-The foundation must make it straightforward to add tools with different workflows and processing needs while keeping their code, templates, models, and tests isolated.
+The foundation must make it straightforward to add tools with different workflows and processing needs—whether standalone or grouped within multi-tool apps—while keeping their code, templates, models, and tests isolated.
 
 ## 2. Scope and non-goals
 
@@ -16,7 +16,7 @@ The foundation must make it straightforward to add tools with different workflow
 - Use `uv` to create and manage the Python development environment.
 - Keep dependencies minimal: Django is the only initial runtime dependency.
 - Use Django templates, ordinary HTML, lightweight vanilla JavaScript, and the Tailwind CDN script specified below.
-- Establish a modular convention for adding independent Django tool apps.
+- Establish a modular convention for Django tool apps, allowing an app to host one or multiple related tools.
 - Configure local SQLite persistence and local media/temp directories.
 - Create a simple, polished empty-state homepage and a shared base layout.
 - Create a comprehensive `README.md` explaining project setup and how future coding agents must add tools.
@@ -93,7 +93,7 @@ my_toolkit/
 │   └── templates/
 │       └── core/
 │           └── home.html
-├── tools/                      # Namespace/package for future independent tool apps
+├── tools/                      # Namespace/package for future tool apps (single- or multi-tool)
 │   └── __init__.py
 ├── templates/
 │   └── base.html
@@ -110,7 +110,7 @@ my_toolkit/
 
 The root `my_toolkit/` directory is the repository/project root; the inner `my_toolkit/` directory is the Django settings package. Keep these names intentional and explain the distinction in the README.
 
-The `tools` package is a namespace for future Django apps. Do not create a fake tool app or placeholder tool. The initial tool registry must be empty and the homepage must show a helpful empty state.
+The `tools` package is a namespace for future Django apps. An app may host a single utility or group multiple related tools. Do not create a fake tool app or placeholder tool. The initial tool registry must be empty and the homepage must show a helpful empty state.
 
 ## 5. Django foundation
 
@@ -141,49 +141,80 @@ The `tools` package is a namespace for future Django apps. Do not create a fake 
 - Create required directories automatically when the application starts or when settings are initialized; do not require the user to create them manually.
 - Add database, media, temporary, cache, and virtual-environment files to `.gitignore` as appropriate. Keep only safe placeholder files such as `.gitkeep` if empty directories must appear in version control.
 - Use Django models and migrations for structured tool data. Store file contents on disk and store paths/metadata in the database rather than putting large file blobs directly into model fields.
-- Do not create a universal `ToolResult` model at scaffold time. Individual tools must define models that match their own data and retention needs.
+- Do not create a universal `ToolResult` model at scaffold time. Individual tool apps must define models that match their own data and retention needs.
 
 ## 6. Extensible tool architecture
 
-### One Django app per tool
+### Django tool apps and multi-tool support
 
-Every future utility must live in its own Django app under `tools/`, using a descriptive snake_case package name. Example: `tools/image_converter/`.
+Every future utility lives within a Django app under `tools/`, using a descriptive snake_case package name (for example, `tools/media_tools/` or `tools/text_utilities/`).
 
-A tool must own its:
+**A single Django app may host a single utility or multiple related tools:**
 
-- Views and URL patterns.
-- Input forms and validation.
-- Processing/business logic.
-- Tool-specific templates and static assets.
-- Database models and migrations, if persistence is needed.
-- Tests.
+- **Multi-tool apps:** When tools share a common functional domain, third-party libraries, data models, or service helpers (for example, an image resizer, format converter, and optimizer grouped into `tools/image_tools/`), they should live together in the same Django app.
+- **Single-tool apps:** When a utility is self-contained or requires distinct architectural isolation, it can live in its own dedicated Django app (for example, `tools/yt_downloader/`).
 
-A tool must not put its implementation in `core`, modify another tool's internals, or create dependencies between unrelated tools.
+Whether an app hosts one tool or several:
 
-### Expected structure for a future tool
+- Each tool has its own unique `slug` and metadata in the manifest.
+- Each tool defines its own views, URL patterns (or dedicated `urlconf` module), input forms, templates, and tests.
+- Tools within the same app may share database models, migrations, and service helpers where appropriate.
+- Tools must not put their implementation in `core`, modify another app's internals, or create cross-app dependencies.
+
+### Expected structure for future tool apps
 
 ```text
 tools/
-└── example_tool/
+├── multi_tool_app/              # Django app hosting multiple related tools
+│   ├── __init__.py
+│   ├── apps.py
+│   ├── manifest.py              # Exports TOOLS = [TOOL_A, TOOL_B] (or individual manifests)
+│   ├── models.py                # Shared models for tools within this app (if needed)
+│   ├── services.py              # Shared business/processing logic (or services/ package)
+│   ├── migrations/
+│   ├── urls/                    # Tool URLconfs (or urls_tool_a.py / urls_tool_b.py)
+│   │   ├── __init__.py
+│   │   ├── tool_a.py
+│   │   └── tool_b.py
+│   ├── views/                   # Tool views (or views_tool_a.py / views_tool_b.py)
+│   │   ├── __init__.py
+│   │   ├── tool_a.py
+│   │   └── tool_b.py
+│   ├── forms/                   # Tool-specific forms
+│   │   ├── tool_a.py
+│   │   └── tool_b.py
+│   ├── templates/
+│   │   └── tools/
+│   │       └── multi_tool_app/
+│   │           ├── tool_a/
+│   │           └── tool_b/
+│   ├── static/
+│   │   └── tools/
+│   │       └── multi_tool_app/
+│   └── tests/
+│       ├── __init__.py
+│       ├── test_tool_a.py
+│       └── test_tool_b.py
+└── single_tool_app/             # Simpler layout for a standalone single-tool app
     ├── __init__.py
     ├── apps.py
-    ├── manifest.py
+    ├── manifest.py              # Exports TOOL = ToolManifest(...)
     ├── urls.py
     ├── views.py
-    ├── forms.py             # When form validation is needed
-    ├── models.py            # Only when the tool stores structured data
-    ├── services.py          # Processing/business logic
-    ├── admin.py             # Only when useful for inspecting stored records
+    ├── forms.py
+    ├── models.py
+    ├── services.py
+    ├── admin.py
     ├── migrations/
     ├── templates/
     │   └── tools/
-    │       └── example_tool/
+    │       └── single_tool_app/
     ├── static/
     │   └── tools/
-    │       └── example_tool/
+    │       └── single_tool_app/
     └── tests/
         ├── __init__.py
-        └── test_*.py
+        └── test_tool.py
 ```
 
 Do not create empty files that are not needed by a particular tool. The structure is a convention, not a requirement to add unnecessary layers to every small utility.
@@ -192,23 +223,24 @@ Do not create empty files that are not needed by a particular tool. The structur
 
 Create a small, explicit registry in `core/tool_registry.py`. Define a typed tool metadata structure using Python's standard library (for example, a frozen dataclass) with at least:
 
-- `slug`: stable URL-safe identifier.
+- `slug`: stable URL-safe identifier (globally unique across all tools).
 - `name`: human-readable tool name.
 - `description`: short explanation of the tool.
 - `category`: category identifier.
 - `keywords`: searchable terms.
-- `urlconf`: the tool's Django URL configuration module.
+- `urlconf`: the tool's Django URL configuration module (e.g., `"tools.media_tools.urls.tool_a"` or `"tools.example_tool.urls"`).
 - `order`: optional display ordering.
 
-Use an explicit list of manifest import paths in Django settings (initially empty). A future tool adds its Django app to `INSTALLED_APPS` and adds its manifest to this list. Use this exact contract so future agents do not invent incompatible variants:
+Use an explicit list of manifest import paths in Django settings (initially empty). An app is added to `INSTALLED_APPS`, and its tool manifests are registered in `TOOL_MANIFESTS`. To cleanly support apps that define single or multiple tools, the registry accepts both individual `ToolManifest` instances and collections/iterables of `ToolManifest` instances:
 
 - Django setting: `TOOL_MANIFESTS = []` (a list of import strings).
-- Manifest import string format: `"tools.example_tool.manifest:TOOL"`.
-- Each tool's `manifest.py` exports one `TOOL` instance of the shared `ToolManifest` type.
-- The manifest's `urlconf` points to that tool's URL module, for example `"tools.example_tool.urls"`.
-- The shared registry imports each configured object using Python's standard-library `importlib`.
+- Manifest import string format: `"tools.<app_name>.manifest:<ATTRIBUTE>"`.
+  - For a single-tool app: `"tools.example_tool.manifest:TOOL"` (pointing to a `ToolManifest` instance).
+  - For a multi-tool app: `"tools.media_tools.manifest:TOOLS"` (pointing to a list or tuple of `ToolManifest` instances), or multiple individual entries pointing to specific tool manifest constants (e.g., `"tools.media_tools.manifest:IMAGE_RESIZER"`).
+- Each tool's manifest specifies its own `ToolManifest` instance with its unique `slug` and dedicated `urlconf`.
+- The shared registry imports each configured path using Python's standard-library `importlib`. If the imported object is an iterable (list/tuple), the registry unpacks and registers each `ToolManifest`; if it is a single `ToolManifest`, it registers it directly.
 
-A future tool must be added to `INSTALLED_APPS` and `TOOL_MANIFESTS`. The root URL configuration should include registered tools under `/tools/<slug>/` and the homepage should consume the same registry. The registry should validate required metadata, reject duplicate slugs and invalid URL configuration references, and expose a stable ordered list.
+A future tool app must be added to `INSTALLED_APPS` (if not already present) and its tool manifest(s) added to `TOOL_MANIFESTS`. The root URL configuration should include registered tools under `/tools/<slug>/` and the homepage should consume the same registry. The registry should validate required metadata, reject duplicate slugs across all apps and tools, reject invalid URL configuration references, and expose a stable ordered list.
 
 Keep registration explicit and documented. Do not implement filesystem scanning, plugin execution, runtime code loading, or a complex plugin framework. Adding a tool should be predictable and reviewable.
 
@@ -253,12 +285,12 @@ Document these rules in both `README.md` and `docs/adding-a-tool.md` so future a
 
 1. **Inspect before changing.** Read the README, this tool-authoring guide, the registry, the shared base template, and an existing tool before making changes. If no tool exists yet, follow the documented structure.
 2. **Stay within scope.** Implement only the requested tool. Do not refactor unrelated tools or the platform unless required, and explain any necessary shared change.
-3. **Keep the tool isolated.** Put tool-specific code, templates, static files, models, migrations, and tests inside its own `tools/<slug>/` app.
-4. **Register explicitly.** Add the app to `INSTALLED_APPS`, add its manifest to the central manifest list, and provide the URL configuration required by the registry. Follow the existing registry contract rather than inventing a second one.
+3. **Decide app placement and isolate tool features.** Determine whether the new tool belongs in an existing tool app under `tools/<app_name>/` (e.g., adding an image tool to an existing `image_tools` app) or warrants a new Django app. Group related tools in the same app when they share a domain, models, or service helpers. Regardless of placement, keep each tool's views, forms, URL configuration, templates, static files, and tests isolated and namespaced. Never put tool implementation in `core` or create cross-app dependencies.
+4. **Register explicitly.** If a new Django app was created, add it to `INSTALLED_APPS`. Register the tool's manifest in `TOOL_MANIFESTS` (either by exporting it through the app's `TOOLS` list or as an individual manifest constant). Ensure each tool defines a globally unique `slug` and a valid `urlconf`. Follow the existing registry contract rather than inventing a second one.
 5. **Use Django conventions.** Use Django views, forms, validation, ORM, migrations, URL routing, templates, and built-in test tools where appropriate.
 6. **Reuse the design system.** Extend the shared shell and components where helpful. Preserve a consistent experience, but do not force an unsuitable generic workflow on a tool.
 7. **Choose execution deliberately.** Process locally in the browser or on the Python server according to the tool's requirements. Explain the choice. Do not assume every tool needs a server request or a database.
-8. **Persist only when required.** If results need to survive a restart, define tool-specific models and migrations. Store files through Django's storage configuration; keep large file contents out of SQLite records.
+8. **Persist only when required.** If results need to survive a restart, define app- or tool-specific models and migrations. Store files through Django's storage configuration; keep large file contents out of SQLite records.
 9. **Keep dependencies minimal.** Check whether Python's standard library or Django already provides the required capability. Add a package only when necessary for the requested tool, using `uv add <package>`; never install packages globally or silently add unrelated dependencies.
 10. **Handle files safely.** Validate file extensions and actual content where practical, enforce reasonable size limits, use generated server-side filenames, avoid trusting user-supplied paths, and clean up temporary files on success and failure.
 11. **Handle remote URLs safely.** If a tool fetches a URL, validate the scheme and destination, defend against server-side request forgery and redirects to private/local addresses, use timeouts, and do not expose secrets in errors or logs.
@@ -325,8 +357,8 @@ It must contain:
 5. First-time setup instructions using `uv`.
 6. Commands to migrate, check, test, and run the server.
 7. Explanation of the repository structure and the difference between the root directory and Django configuration package.
-8. Explanation of the tool-app architecture and manifest registry.
-9. A step-by-step **How to add a new tool** section.
+8. Explanation of the tool-app architecture (explaining how an app can host single or multiple tools) and manifest registry.
+9. A step-by-step **How to add a new tool** section (addressing both adding a tool to an existing app and creating a new tool app).
 10. A copyable instruction block/prompt that the owner can give a future coding agent. The prompt must tell the agent to read the README and `docs/adding-a-tool.md`, implement only the requested tool, preserve the architecture/design system, install only necessary dependencies with `uv`, add tests, and report verification results.
 11. Notes about SQLite, persistent media, temporary files, migrations, and local-only operation.
 12. Known limitations of the Tailwind Play CDN (internet required; development use).
@@ -344,7 +376,8 @@ The scaffold is complete only when all of the following are true:
 - [ ] The Django development server starts successfully on `127.0.0.1:8000`.
 - [ ] The homepage loads and displays a deliberate empty state when no tools are registered.
 - [ ] The homepage and URL configuration read tool metadata from the central registry; they do not contain hardcoded sample tools.
-- [ ] The registry validates tool metadata and duplicate slugs.
+- [ ] The registry validates tool metadata and duplicate slugs across all apps and tools.
+- [ ] The registry supports registering multiple tools from a single app (both via a list/iterable of manifests and individual manifest imports).
 - [ ] SQLite, media, and temporary paths are configured under the project directory and their directories are created as needed.
 - [ ] The base template uses the exact Tailwind CDN script supplied in this plan.
 - [ ] The project has a working `README.md` and `docs/adding-a-tool.md` with a copyable future-agent prompt.
