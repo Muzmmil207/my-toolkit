@@ -1,0 +1,14 @@
+/* Custom project styling for my_toolkit */
+:root {
+  color-scheme: light dark;
+}
+
+/* Subtle focus ring styles for accessible keyboard navigation */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
