@@ -1,0 +1,450 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Pronunciation &amp; Shadowing Player — my_toolkit{% endblock %}
+
+{% block breadcrumbs %}
+  <a href="{% url 'home' %}" class="hover:text-on-surface transition-colors">Workspace</a>
+  <span class="text-outline-variant">/</span>
+  <a href="{% url 'category_view' 'Audio' %}" class="hover:text-on-surface transition-colors">Audio</a>
+  <span class="text-outline-variant">/</span>
+  <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface font-semibold shadow-sm">
+    <span>Pronunciation &amp; Shadowing Player</span>
+  </div>
+{% endblock %}
+
+{% block content %}
+<!-- Hidden Player Configuration and Native Audio Element -->
+<div id="player-config"
+     data-sample-audio="{{ sample_audio_url }}"
+     data-sample-srt="{{ sample_srt_url }}"
+     data-csrf="{{ csrf_token }}"
+     class="hidden"></div>
+<audio id="player-audio" class="hidden" preload="auto"></audio>
+
+<div class="w-full max-w-7xl mx-auto px-gutter-lg py-space-xl flex flex-col gap-space-lg">
+
+  <!-- Tool Header Card -->
+  <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+    <div class="flex items-start md:items-center gap-space-md">
+      <div class="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0 shadow-sm">
+        <span class="material-symbols-outlined text-2xl">record_voice_over</span>
+      </div>
+      <div class="flex flex-col">
+        <div class="flex items-center gap-space-sm flex-wrap">
+          <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">
+            Pronunciation &amp; Shadowing Player
+          </h1>
+          <div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-label-sm text-label-sm font-medium border border-emerald-200">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span>Shadowing Engine Ready</span>
+          </div>
+        </div>
+        <p class="font-body-md text-body-md text-on-surface-variant mt-0.5 max-w-2xl">
+          Upload an audio file and its SRT transcript to practice pronunciation and shadowing with synchronized flowing text, sentence loops, and auto-pause.
+        </p>
+      </div>
+    </div>
+
+    <!-- Top Action Buttons -->
+    <div class="flex items-center gap-2 flex-wrap shrink-0">
+      <button
+        type="button"
+        id="load-sample-btn"
+        class="h-9 px-3.5 rounded-lg bg-primary-container text-on-primary-container hover:bg-primary/20 text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5"
+        title="Load pre-bundled English pronunciation sample"
+      >
+        <span class="material-symbols-outlined text-base">auto_awesome</span>
+        <span>Load Demo Lesson</span>
+      </button>
+
+      <button
+        type="button"
+        id="save-lesson-btn"
+        class="h-9 px-3.5 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface text-xs font-semibold border border-outline-variant/40 shadow-xs transition-colors flex items-center gap-1.5"
+        title="Save this practice lesson to your toolkit library"
+      >
+        <span class="material-symbols-outlined text-base">bookmark_add</span>
+        <span>Save Lesson</span>
+      </button>
+
+      <button
+        type="button"
+        onclick="document.getElementById('saved-lessons-drawer').classList.toggle('hidden')"
+        class="h-9 px-3 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface text-xs font-medium border border-outline-variant/40 shadow-xs transition-colors flex items-center gap-1"
+        title="View saved practice lessons"
+      >
+        <span class="material-symbols-outlined text-base">folder_open</span>
+        <span>Library ({{ saved_lessons|length }})</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Dual File Upload Setup Area -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+    <!-- Audio File Box -->
+    <div id="audio-dropzone" class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm border-2 border-dashed border-outline-variant/40 hover:border-primary/60 transition-colors flex flex-col justify-between">
+      <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary text-xl">audiotrack</span>
+          <span class="font-title-sm text-title-sm text-on-surface font-semibold">1. Audio File</span>
+        </div>
+        <div id="audio-file-status">
+          <span class="text-xs text-outline font-medium">MP3, WAV, M4A, OGG, WEBM</span>
+        </div>
+      </div>
+      <p class="text-xs text-on-surface-variant mb-3">
+        Select or drag &amp; drop your speech or podcast audio file.
+      </p>
+      <label class="cursor-pointer inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-surface-container-low hover:bg-surface-container text-xs font-medium text-on-surface border border-outline-variant/40 transition-colors">
+        <span class="material-symbols-outlined text-base">upload_file</span>
+        <span>Choose Audio</span>
+        <input type="file" id="audio-file-input" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.flac,.aac" class="hidden">
+      </label>
+    </div>
+
+    <!-- SRT Transcript Box -->
+    <div id="srt-dropzone" class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm border-2 border-dashed border-outline-variant/40 hover:border-primary/60 transition-colors flex flex-col justify-between">
+      <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary text-xl">subtitles</span>
+          <span class="font-title-sm text-title-sm text-on-surface font-semibold">2. SRT Transcript</span>
+        </div>
+        <div id="srt-file-status">
+          <span class="text-xs text-outline font-medium">Standard .SRT or .VTT</span>
+        </div>
+      </div>
+      <p class="text-xs text-on-surface-variant mb-3">
+        Select or drag &amp; drop the matching time-stamped subtitle file.
+      </p>
+      <label class="cursor-pointer inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-surface-container-low hover:bg-surface-container text-xs font-medium text-on-surface border border-outline-variant/40 transition-colors">
+        <span class="material-symbols-outlined text-base">upload_file</span>
+        <span>Choose SRT File</span>
+        <input type="file" id="srt-file-input" accept=".srt,.vtt,text/plain" class="hidden">
+      </label>
+    </div>
+  </div>
+
+  <!-- Saved Lessons Collapsible Drawer -->
+  <div id="saved-lessons-drawer" class="hidden rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col gap-3">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary text-lg">local_library</span>
+        <h3 class="font-title-sm text-title-sm text-on-surface font-bold">Saved Practice Lessons</h3>
+      </div>
+      <button type="button" onclick="document.getElementById('saved-lessons-drawer').classList.add('hidden')" class="text-outline hover:text-on-surface">
+        <span class="material-symbols-outlined text-lg">close</span>
+      </button>
+    </div>
+
+    <div id="saved-lessons-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+      {% for lesson in saved_lessons %}
+      <div id="saved-lesson-{{ lesson.id }}" class="flex items-center justify-between p-2.5 rounded-lg bg-surface-container-low hover:bg-surface-container border border-outline-variant/30 text-xs transition-colors">
+        <div class="flex flex-col truncate pr-2">
+          <span class="font-medium text-on-surface truncate">{{ lesson.title }}</span>
+          <span class="text-outline text-[11px]">{{ lesson.cue_count }} cues · {{ lesson.created_at|date:"M d, Y" }}</span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" data-load-lesson="{{ lesson.id }}" class="px-2 py-1 bg-primary text-on-primary rounded text-xs font-medium hover:bg-primary-container transition-colors shadow-xs">
+            Load
+          </button>
+          <button type="button" data-delete-lesson="{{ lesson.id }}" class="p-1 text-outline hover:text-error rounded transition-colors" title="Delete lesson">
+            <span class="material-symbols-outlined text-sm">delete</span>
+          </button>
+        </div>
+      </div>
+      {% empty %}
+      <div id="saved-lessons-empty" class="col-span-full py-4 text-center text-outline text-xs">
+        No saved lessons in your toolkit library yet. Load an audio and SRT file, then click "Save Lesson".
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Hero Continuous Reader Canvas (modeled after TTSReader) -->
+  <div id="reader-card" class="rounded-xl bg-surface-container-lowest shadow-sm border border-outline-variant/30 overflow-hidden flex flex-col flex-1">
+    
+    <!-- Reader Top Toolbar -->
+    <div class="px-space-md py-space-sm bg-surface-container-low/70 border-b border-outline-variant/30 flex flex-wrap items-center justify-between gap-space-sm">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span id="active-lesson-title" class="font-semibold text-sm text-on-surface truncate max-w-xs">
+          Untitled Practice
+        </span>
+        <span id="progress-badge" class="px-2 py-0.5 rounded-md bg-surface-container text-on-surface-variant font-mono text-[11px] font-medium border border-outline-variant/30">
+          0 / 0
+        </span>
+        <span id="shadowing-status-badge" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-surface-container-high text-on-surface-variant border border-outline-variant/40">
+          Waiting for media
+        </span>
+      </div>
+
+      <!-- Reader Utility Toolbar: Search, Font size, Fullscreen -->
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <!-- In-Transcript Search -->
+        <div class="relative flex items-center">
+          <span class="material-symbols-outlined text-outline absolute left-2 text-sm pointer-events-none">search</span>
+          <input
+            type="search"
+            id="reader-search-input"
+            placeholder="Search dialogue..."
+            class="h-7 pl-7 pr-14 rounded-md bg-surface-container-lowest text-xs text-on-surface placeholder:text-outline border border-outline-variant/40 focus:outline-none focus:ring-1 focus:ring-primary w-36 sm:w-48"
+          >
+          <span id="search-count-badge" class="absolute right-2 text-[10px] text-outline font-medium pointer-events-none"></span>
+        </div>
+
+        <!-- Font Size Adjuster -->
+        <div class="flex items-center border border-outline-variant/40 rounded-md bg-surface-container-lowest overflow-hidden">
+          <button type="button" id="font-dec-btn" class="h-7 px-2 hover:bg-surface-container text-on-surface text-xs font-semibold" title="Decrease font size">
+            A-
+          </button>
+          <div class="w-px h-4 bg-outline-variant/40"></div>
+          <button type="button" id="font-inc-btn" class="h-7 px-2 hover:bg-surface-container text-on-surface text-xs font-semibold" title="Increase font size">
+            A+
+          </button>
+        </div>
+
+        <!-- Fullscreen / Focus Mode -->
+        <button type="button" id="fullscreen-toggle-btn" class="h-7 w-7 rounded-md bg-surface-container-lowest hover:bg-surface-container text-outline hover:text-on-surface border border-outline-variant/40 flex items-center justify-center transition-colors" title="Toggle Fullscreen Focus">
+          <span class="material-symbols-outlined text-sm">fullscreen</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Continuous Reading Text Viewport -->
+    <div id="reader-container" class="relative p-space-xl min-h-[380px] max-h-[520px] overflow-y-auto selection:bg-primary/20">
+      
+      <!-- Empty State -->
+      <div id="reader-empty-state" class="flex flex-col items-center justify-center py-16 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-surface-container-low flex items-center justify-center text-outline mb-3">
+          <span class="material-symbols-outlined text-3xl">menu_book</span>
+        </div>
+        <h4 class="font-title-md text-title-md text-on-surface font-semibold mb-1">
+          No Transcript Loaded
+        </h4>
+        <p class="text-xs text-on-surface-variant max-w-md mb-4">
+          Choose an audio file and an SRT transcript above, or click below to explore with the pre-configured pronunciation lesson.
+        </p>
+        <button
+          type="button"
+          onclick="document.getElementById('load-sample-btn').click()"
+          class="h-9 px-4 rounded-lg bg-primary text-on-primary hover:bg-primary-container text-xs font-semibold shadow-sm transition-colors flex items-center gap-1.5"
+        >
+          <span class="material-symbols-outlined text-base">auto_awesome</span>
+          <span>Load Demo Lesson</span>
+        </button>
+      </div>
+
+      <!-- Rendered Continuous Paragraphs & Clickable Sentences -->
+      <div id="reader-content" class="hidden text-on-surface text-base leading-relaxed tracking-normal font-sans">
+      </div>
+    </div>
+
+    <!-- Interactive Bottom Audio Player & Shadowing Suite Bar -->
+    <div class="p-space-md bg-surface-container-low/90 border-t border-outline-variant/30 flex flex-col gap-2.5">
+      
+      <!-- Time Scrubber & Timestamp row -->
+      <div class="flex items-center gap-3">
+        <span id="time-current" class="text-xs font-mono text-outline font-medium w-10 text-right">0:00</span>
+        <input
+          type="range"
+          id="player-scrub-bar"
+          min="0"
+          max="100"
+          value="0"
+          step="0.1"
+          class="flex-1 h-1.5 bg-surface-container-high rounded-lg appearance-none cursor-pointer accent-primary"
+        >
+        <span id="time-total" class="text-xs font-mono text-outline font-medium w-10">0:00</span>
+      </div>
+
+      <!-- Main Controls Row -->
+      <div class="flex flex-wrap items-center justify-between gap-space-sm">
+        
+        <!-- Left: Shadowing Modes (Loop Sentence, Auto-Pause) -->
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            id="loop-cue-btn"
+            class="h-8 px-2.5 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-medium border border-outline-variant/30 flex items-center gap-1.5 shadow-xs transition-colors"
+            title="Repeat / Loop current sentence continuously [Hotkey: L]"
+          >
+            <span class="material-symbols-outlined text-sm">repeat</span>
+            <span>Loop Sentence</span>
+            <kbd class="text-[10px] bg-surface-container-lowest/70 px-1 py-0.2 rounded text-outline font-mono">L</kbd>
+          </button>
+
+          <button
+            type="button"
+            id="auto-pause-btn"
+            class="h-8 px-2.5 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-medium border border-outline-variant/30 flex items-center gap-1.5 shadow-xs transition-colors"
+            title="Auto-pause at end of each sentence for speaking practice [Hotkey: P]"
+          >
+            <span class="material-symbols-outlined text-sm">motion_photos_pause</span>
+            <span>Auto-Pause</span>
+            <kbd class="text-[10px] bg-surface-container-lowest/70 px-1 py-0.2 rounded text-outline font-mono">P</kbd>
+          </button>
+        </div>
+
+        <!-- Center: Playback Transport Buttons -->
+        <div class="flex items-center gap-1">
+          <!-- Skip -3s -->
+          <button
+            type="button"
+            id="skip-back-btn"
+            class="w-8 h-8 rounded-full hover:bg-surface-container text-on-surface flex items-center justify-center transition-colors"
+            title="Skip back 3s [Hotkey: ←]"
+          >
+            <span class="material-symbols-outlined text-lg">replay_5</span>
+          </button>
+
+          <!-- Prev Sentence -->
+          <button
+            type="button"
+            id="prev-cue-btn"
+            class="w-8 h-8 rounded-full hover:bg-surface-container text-on-surface flex items-center justify-center transition-colors"
+            title="Previous sentence [Hotkey: []"
+          >
+            <span class="material-symbols-outlined text-lg">skip_previous</span>
+          </button>
+
+          <!-- Primary Play/Pause Button -->
+          <button
+            type="button"
+            id="play-pause-btn"
+            disabled
+            class="w-11 h-11 rounded-full bg-primary text-on-primary hover:bg-primary-container flex items-center justify-center shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed mx-1"
+            title="Play / Pause [Hotkey: Space]"
+          >
+            <span id="play-pause-icon" class="material-symbols-outlined text-2xl">play_arrow</span>
+          </button>
+
+          <!-- Next Sentence -->
+          <button
+            type="button"
+            id="next-cue-btn"
+            class="w-8 h-8 rounded-full hover:bg-surface-container text-on-surface flex items-center justify-center transition-colors"
+            title="Next sentence [Hotkey: ]]"
+          >
+            <span class="material-symbols-outlined text-lg">skip_next</span>
+          </button>
+
+          <!-- Skip +3s -->
+          <button
+            type="button"
+            id="skip-fwd-btn"
+            class="w-8 h-8 rounded-full hover:bg-surface-container text-on-surface flex items-center justify-center transition-colors"
+            title="Skip forward 3s [Hotkey: →]"
+          >
+            <span class="material-symbols-outlined text-lg">forward_5</span>
+          </button>
+        </div>
+
+        <!-- Right: Speed Controller & Keyboard Shortcut Help -->
+        <div class="flex items-center gap-2">
+          <div id="speed-btn-group" class="inline-flex rounded-lg border border-outline-variant/40 bg-surface-container-low p-0.5 text-xs font-mono font-medium">
+            <button type="button" data-speed="0.5" class="px-2 py-0.5 rounded text-on-surface-variant hover:text-on-surface transition-colors">0.5x</button>
+            <button type="button" data-speed="0.75" class="px-2 py-0.5 rounded text-on-surface-variant hover:text-on-surface transition-colors">0.75x</button>
+            <button type="button" data-speed="0.85" class="px-2 py-0.5 rounded text-on-surface-variant hover:text-on-surface transition-colors">0.85x</button>
+            <button type="button" data-speed="1.0" class="px-2 py-0.5 rounded bg-primary text-on-primary shadow-xs transition-colors">1.0x</button>
+            <button type="button" data-speed="1.25" class="px-2 py-0.5 rounded text-on-surface-variant hover:text-on-surface transition-colors">1.25x</button>
+          </div>
+
+          <button
+            type="button"
+            onclick="document.getElementById('shortcuts-modal').classList.toggle('hidden')"
+            class="w-8 h-8 rounded-lg bg-surface-container-low hover:bg-surface-container text-outline hover:text-on-surface border border-outline-variant/30 flex items-center justify-center text-xs font-semibold shadow-xs"
+            title="View keyboard shortcuts"
+          >
+            <span class="material-symbols-outlined text-base">keyboard</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Save Lesson Modal -->
+<div id="save-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+  <div class="bg-surface-container-lowest rounded-xl max-w-md w-full p-space-lg shadow-xl border border-outline-variant/40 flex flex-col gap-4">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary text-xl">bookmark_add</span>
+        <h3 class="font-title-md text-title-md text-on-surface font-semibold">Save Practice Lesson</h3>
+      </div>
+      <button type="button" id="save-modal-close" class="text-outline hover:text-on-surface">
+        <span class="material-symbols-outlined text-xl">close</span>
+      </button>
+    </div>
+
+    <form id="save-lesson-form" class="flex flex-col gap-3">
+      <div>
+        <label for="save-lesson-title" class="block text-xs font-medium text-on-surface-variant mb-1">Lesson Title</label>
+        <input
+          type="text"
+          id="save-lesson-title"
+          required
+          class="w-full h-9 px-3 rounded-lg bg-surface-container-low text-xs text-on-surface border border-outline-variant/40 focus:outline-none focus:ring-1 focus:ring-primary"
+          placeholder="e.g. Unit 3 Intonation Drill"
+        >
+      </div>
+      <p class="text-[11px] text-outline">
+        This stores the active audio and SRT file in your local toolkit library so you can return to practice anytime without re-uploading.
+      </p>
+      <div class="flex justify-end gap-2 mt-2">
+        <button type="button" onclick="document.getElementById('save-modal').classList.add('hidden')" class="h-8 px-3 rounded-lg text-xs font-medium text-outline hover:text-on-surface">
+          Cancel
+        </button>
+        <button type="submit" id="save-submit-btn" class="h-8 px-4 rounded-lg bg-primary text-on-primary hover:bg-primary-container text-xs font-semibold shadow-xs">
+          Save Lesson
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Keyboard Shortcuts Modal -->
+<div id="shortcuts-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+  <div class="bg-surface-container-lowest rounded-xl max-w-sm w-full p-space-lg shadow-xl border border-outline-variant/40 flex flex-col gap-3">
+    <div class="flex items-center justify-between border-b border-outline-variant/30 pb-2">
+      <h3 class="font-title-sm text-title-sm text-on-surface font-semibold">Keyboard Shortcuts</h3>
+      <button type="button" onclick="document.getElementById('shortcuts-modal').classList.add('hidden')" class="text-outline hover:text-on-surface">
+        <span class="material-symbols-outlined text-lg">close</span>
+      </button>
+    </div>
+    <div class="divide-y divide-outline-variant/20 text-xs">
+      <div class="flex justify-between py-1.5">
+        <span class="text-on-surface-variant">Play / Pause (or Resume)</span>
+        <kbd class="px-2 py-0.5 rounded bg-surface-container font-mono text-[11px]">Space</kbd>
+      </div>
+      <div class="flex justify-between py-1.5">
+        <span class="text-on-surface-variant">Skip backward / forward 3s</span>
+        <div class="flex gap-1">
+          <kbd class="px-1.5 py-0.5 rounded bg-surface-container font-mono text-[11px]">←</kbd>
+          <kbd class="px-1.5 py-0.5 rounded bg-surface-container font-mono text-[11px]">→</kbd>
+        </div>
+      </div>
+      <div class="flex justify-between py-1.5">
+        <span class="text-on-surface-variant">Previous / Next sentence</span>
+        <div class="flex gap-1">
+          <kbd class="px-1.5 py-0.5 rounded bg-surface-container font-mono text-[11px]">[</kbd>
+          <kbd class="px-1.5 py-0.5 rounded bg-surface-container font-mono text-[11px]">]</kbd>
+        </div>
+      </div>
+      <div class="flex justify-between py-1.5">
+        <span class="text-on-surface-variant">Toggle sentence loop</span>
+        <kbd class="px-2 py-0.5 rounded bg-surface-container font-mono text-[11px]">L</kbd>
+      </div>
+      <div class="flex justify-between py-1.5">
+        <span class="text-on-surface-variant">Toggle auto-pause</span>
+        <kbd class="px-2 py-0.5 rounded bg-surface-container font-mono text-[11px]">P</kbd>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Pronunciation Player Scripts -->
+<script src="{% static 'audio_tools/js/srt_parser.js' %}"></script>
+<script src="{% static 'audio_tools/js/player.js' %}"></script>
+{% endblock %}

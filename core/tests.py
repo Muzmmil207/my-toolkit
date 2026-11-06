@@ -45,6 +45,7 @@ class HomePageScaffoldTests(TestCase):
     def setUp(self):
         self.client = Client()
 
+    @override_settings(TOOL_MANIFESTS=[])
     def test_empty_state_homepage(self):
         response = self.client.get('/')
         self.assertEqual(response.status_code, 200)

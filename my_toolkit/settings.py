@@ -37,6 +37,8 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     # Platform core app
     'core.apps.CoreConfig',
+    # Tool apps
+    'tools.audio_tools.apps.AudioToolsConfig',
 ]
 
 MIDDLEWARE = [
@@ -158,4 +160,6 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 #   - An iterable/list of ToolManifest instances (e.g. "TOOLS")
 # -----------------------------------------------------------------------------
 
-TOOL_MANIFESTS: list[str] = []
+TOOL_MANIFESTS: list[str] = [
+    'tools.audio_tools.manifest:TOOLS',
+]
