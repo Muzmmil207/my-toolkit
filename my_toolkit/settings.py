@@ -5,10 +5,33 @@ Local-first personal utility suite.
 NOTE: These settings are configured for local development on the user's machine.
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+# Safely load local .env into os.environ if present
+def _load_env_file(filepath: Path) -> None:
+    if not filepath.is_file():
+        return
+    try:
+        with open(filepath, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip("'\"")
+                if k and k not in os.environ:
+                    os.environ[k] = v
+    except OSError:
+        pass
+
+
+_load_env_file(BASE_DIR / ".env")
 
 # -----------------------------------------------------------------------------
 # Local Development Settings
@@ -39,6 +62,7 @@ INSTALLED_APPS = [
     'core.apps.CoreConfig',
     # Tool apps
     'tools.audio_tools.apps.AudioToolsConfig',
+    'tools.youtube_tools.apps.YoutubeToolsConfig',
 ]
 
 MIDDLEWARE = [
@@ -162,4 +186,13 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 TOOL_MANIFESTS: list[str] = [
     'tools.audio_tools.manifest:TOOLS',
+    'tools.youtube_tools.manifest:TOOLS',
 ]
+
+# -----------------------------------------------------------------------------
+# YouTube Tools Configuration
+# -----------------------------------------------------------------------------
+YOUTUBE_TRANSCRIPT_API_KEY = os.environ.get(
+    'YOUTUBE_TRANSCRIPT_API_KEY',
+    'Basic 69f89cafdd7992ce5dcec3de',
+)

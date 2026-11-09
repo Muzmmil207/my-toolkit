@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+
+{% block title %}YouTube Video to Transcript — my_toolkit{% endblock %}
+
+{% block breadcrumbs %}
+  <a href="{% url 'home' %}" class="hover:text-on-surface transition-colors">Workspace</a>
+  <span class="text-outline-variant">/</span>
+  <a href="{% url 'category_view' 'YouTube' %}" class="hover:text-on-surface transition-colors">YouTube</a>
+  <span class="text-outline-variant">/</span>
+  <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface font-semibold shadow-sm">
+    <span>YouTube Video to Transcript</span>
+  </div>
+{% endblock %}
+
+{% block content %}
+<div class="w-full max-w-7xl mx-auto px-gutter-lg py-space-xl flex flex-col gap-space-xl">
+
+  <!-- Tool Header -->
+  <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+    <div class="flex items-start md:items-center gap-space-md">
+      <div class="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0 shadow-sm">
+        <span class="material-symbols-outlined text-2xl">smart_display</span>
+      </div>
+      <div class="flex flex-col">
+        <div class="flex items-center gap-space-sm flex-wrap">
+          <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">
+            YouTube Video to Transcript
+          </h1>
+          <div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-label-sm text-label-sm font-medium">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span>API Ready</span>
+          </div>
+        </div>
+        <p class="font-body-md text-body-md text-on-surface-variant mt-0.5 max-w-2xl">
+          Fetch complete timed captions, dialogues, and chapters from any YouTube video. Search lines in real-time, read clean continuous text, and export in TXT, SRT, VTT, or JSON.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Error Alerts -->
+  {% if error_message %}
+    <div class="rounded-xl bg-error-container/40 border border-error/30 p-space-md flex items-start gap-space-sm text-on-error-container">
+      <span class="material-symbols-outlined text-error text-xl shrink-0 mt-0.5">error</span>
+      <div class="flex flex-col gap-0.5">
+        <p class="font-label-md text-label-md font-semibold text-error">Unable to fetch transcript</p>
+        <p class="font-body-md text-body-md text-on-surface-variant">{{ error_message }}</p>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if form.video_input.errors %}
+    <div class="rounded-xl bg-error-container/40 border border-error/30 p-space-md flex items-start gap-space-sm text-on-error-container">
+      <span class="material-symbols-outlined text-error text-xl shrink-0 mt-0.5">warning</span>
+      <div class="flex flex-col gap-0.5">
+        <p class="font-label-md text-label-md font-semibold text-error">Invalid Input</p>
+        {% for error in form.video_input.errors %}
+          <p class="font-body-md text-body-md text-on-surface-variant">{{ error }}</p>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- Main Fetch Form Card -->
+  <div class="rounded-xl bg-surface-container-lowest p-space-xl shadow-sm border border-outline-variant/30 flex flex-col gap-space-lg">
+    <div class="flex flex-col gap-1">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Enter YouTube Video</h2>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">
+        Paste a video link (e.g. <code class="font-code-sm text-code-sm bg-surface-container px-1 py-0.5 rounded">https://www.youtube.com/watch?v=...</code>, <code class="font-code-sm text-code-sm bg-surface-container px-1 py-0.5 rounded">https://youtu.be/...</code>, Shorts) or the 11-character video ID.
+      </p>
+    </div>
+
+    <form method="POST" class="flex flex-col gap-space-md" id="fetch-form" autocomplete="off">
+      {% csrf_token %}
+      
+      <div class="flex flex-col sm:flex-row gap-space-sm items-stretch">
+        <div class="flex-1">
+          {{ form.video_input }}
+        </div>
+        
+        <button
+          type="submit"
+          id="fetch-submit-btn"
+          class="h-11 px-space-xl bg-primary hover:bg-primary-container text-on-primary font-label-md text-label-md rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2 shrink-0"
+        >
+          <span class="material-symbols-outlined text-base" id="fetch-btn-icon">subtitles</span>
+          <span id="fetch-btn-text">Get Transcript</span>
+        </button>
+      </div>
+
+      <!-- Advanced Options Accordion -->
+      <details class="group mt-1 rounded-lg border border-outline-variant/30 bg-surface-container-low/50 p-space-md transition-all">
+        <summary class="flex items-center justify-between cursor-pointer list-none text-on-surface font-label-md text-label-md select-none">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-outline group-open:rotate-90 transition-transform text-lg">tune</span>
+            <span>Advanced API Settings</span>
+          </div>
+          <span class="material-symbols-outlined text-outline text-sm group-open:rotate-180 transition-transform">expand_more</span>
+        </summary>
+
+        <div class="pt-space-md mt-space-sm border-t border-outline-variant/20 flex flex-col gap-space-md">
+          <div class="flex flex-col gap-1">
+            <label class="font-label-sm text-label-sm text-on-surface font-medium">Custom API Key (Optional)</label>
+            {{ form.api_key_override }}
+            <p class="font-body-sm text-body-sm text-on-surface-variant">
+              Leave empty to use your default configured authorization token.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2.5">
+            {{ form.force_refresh }}
+            <label for="{{ form.force_refresh.id_for_label }}" class="font-body-sm text-body-sm text-on-surface cursor-pointer select-none">
+              Force re-fetch from API even if this video was already saved locally
+            </label>
+          </div>
+        </div>
+      </details>
+    </form>
+  </div>
+
+  <!-- Recent Saved Transcripts Section -->
+  <div class="flex flex-col gap-space-md">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-outline text-xl">history</span>
+        <h2 class="font-headline-sm text-headline-sm text-on-surface">Recent Transcripts</h2>
+      </div>
+      <span class="font-body-sm text-body-sm text-on-surface-variant">
+        Stored locally in SQLite (re-open anytime without API requests)
+      </span>
+    </div>
+
+    {% if recent_transcripts %}
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-space-md">
+        {% for item in recent_transcripts %}
+          <div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm border border-outline-variant/30 hover:border-primary/50 transition-all flex flex-col justify-between gap-space-md group">
+            <div class="flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-surface-container text-on-surface-variant">
+                  {{ item.video_id }}
+                </span>
+                {% if item.duration_seconds > 0 %}
+                  <span class="font-code-sm text-code-sm text-outline flex items-center gap-1">
+                    <span class="material-symbols-outlined text-xs">schedule</span>
+                    {{ item.formatted_duration }}
+                  </span>
+                {% endif %}
+              </div>
+
+              <a href="{{ item.get_absolute_url }}" class="font-headline-sm text-body-lg font-semibold text-on-surface group-hover:text-primary transition-colors line-clamp-2">
+                {{ item.title }}
+              </a>
+
+              {% if item.channel_name %}
+                <p class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sm text-outline">account_circle</span>
+                  <span class="truncate">{{ item.channel_name }}</span>
+                </p>
+              {% endif %}
+            </div>
+
+            <div class="pt-space-sm border-t border-outline-variant/20 flex items-center justify-between gap-2">
+              <span class="font-body-sm text-[12px] text-outline">
+                {{ item.created_at|date:"M j, Y" }}
+              </span>
+              <div class="flex items-center gap-2">
+                <form action="{% url 'youtube_tools:transcript_delete' item.pk %}" method="POST" onsubmit="return confirm('Remove this transcript from local history?');" class="inline">
+                  {% csrf_token %}
+                  <button type="submit" class="p-1 text-outline hover:text-error transition-colors rounded" title="Delete from history">
+                    <span class="material-symbols-outlined text-base">delete</span>
+                  </button>
+                </form>
+                <a
+                  href="{{ item.get_absolute_url }}"
+                  class="px-3 py-1 rounded-lg bg-surface-container-high hover:bg-primary hover:text-on-primary text-on-surface font-label-sm text-label-sm font-semibold transition-colors flex items-center gap-1"
+                >
+                  <span>Open</span>
+                  <span class="material-symbols-outlined text-xs">arrow_forward</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="rounded-xl bg-surface-container-lowest p-space-xl shadow-sm border border-outline-variant/30 flex flex-col items-center justify-center text-center gap-space-sm py-12">
+        <div class="w-12 h-12 rounded-full bg-surface-container flex items-center justify-center text-outline">
+          <span class="material-symbols-outlined text-2xl">history_toggle_off</span>
+        </div>
+        <div class="flex flex-col gap-1 max-w-sm">
+          <h3 class="font-headline-sm text-headline-sm text-on-surface">No Transcripts Saved Yet</h3>
+          <p class="font-body-sm text-body-sm text-on-surface-variant">
+            Paste a YouTube video URL above to fetch your first transcript. It will automatically be saved here for offline access.
+          </p>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+</div>
+
+<script>
+  // Simple UX feedback when fetching
+  const form = document.getElementById('fetch-form');
+  const btn = document.getElementById('fetch-submit-btn');
+  const btnText = document.getElementById('fetch-btn-text');
+  const btnIcon = document.getElementById('fetch-btn-icon');
+
+  if (form && btn) {
+    form.addEventListener('submit', () => {
+      btn.disabled = true;
+      btn.classList.add('opacity-75', 'cursor-wait');
+      btnText.textContent = 'Fetching...';
+      btnIcon.textContent = 'progress_activity';
+      btnIcon.classList.add('animate-spin');
+    });
+  }
+</script>
+{% endblock %}

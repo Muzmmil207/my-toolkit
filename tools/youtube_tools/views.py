@@ -1,0 +1,182 @@
+import re
+from django.contrib import messages
+from django.http import Http404, HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
+
+from .api_client import TranscriptAPIError, fetch_transcript_from_api
+from .export_utils import (
+    generate_json_export,
+    generate_srt,
+    generate_txt,
+    generate_vtt,
+)
+from .forms import TranscriptFetchForm
+from .models import YouTubeTranscript
+
+
+def sanitize_filename(name: str) -> str:
+    """Creates a filesystem- and download-safe filename from a title string."""
+    cleaned = re.sub(r'[^\w\s-]', '', name).strip().lower()
+    return re.sub(r'[-\s]+', '-', cleaned)[:60] or "youtube-transcript"
+
+
+def transcript_index(request: HttpRequest) -> HttpResponse:
+    """Home view for YouTube Video to Transcript: displays input form and history."""
+    recent_transcripts = YouTubeTranscript.objects.all()[:15]
+    error_message = None
+
+    if request.method == "POST":
+        form = TranscriptFetchForm(request.POST)
+        if form.is_valid():
+            video_id = form.cleaned_data["video_input"]
+            api_key = form.cleaned_data.get("api_key_override")
+            force_refresh = form.cleaned_data.get("force_refresh", False)
+
+            # Check if already present and no refresh requested
+            existing = YouTubeTranscript.objects.filter(video_id=video_id).first()
+            if existing and not force_refresh:
+                return redirect("youtube_tools:transcript_detail", pk=existing.pk)
+
+            # Fetch fresh from API
+            try:
+                data = fetch_transcript_from_api(video_id=video_id, api_key=api_key)
+
+                # Extract metadata
+                microformat = data.get("microformat", {}).get("playerMicroformatRenderer", {})
+                title = data.get("title") or microformat.get("title", {}).get("simpleText", "") or f"Video {video_id}"
+                channel_name = microformat.get("ownerChannelName", "")
+                category = microformat.get("category", "")
+                publish_date = microformat.get("publishDate", "")
+                description = microformat.get("description", {}).get("simpleText", "")
+
+                try:
+                    duration_sec = int(microformat.get("lengthSeconds", 0))
+                except (ValueError, TypeError):
+                    duration_sec = 0
+
+                # Save or update database record
+                if existing:
+                    existing.title = title
+                    existing.channel_name = channel_name
+                    existing.category = category
+                    existing.duration_seconds = duration_sec
+                    existing.publish_date = publish_date
+                    existing.description = description
+                    existing.raw_data = data
+                    existing.save()
+                    record = existing
+                else:
+                    record = YouTubeTranscript.objects.create(
+                        video_id=video_id,
+                        title=title,
+                        channel_name=channel_name,
+                        category=category,
+                        duration_seconds=duration_sec,
+                        publish_date=publish_date,
+                        description=description,
+                        raw_data=data,
+                    )
+
+                return redirect("youtube_tools:transcript_detail", pk=record.pk)
+
+            except TranscriptAPIError as exc:
+                error_message = str(exc)
+    else:
+        form = TranscriptFetchForm()
+
+    return render(
+        request,
+        "tools/youtube_tools/index.html",
+        {
+            "form": form,
+            "recent_transcripts": recent_transcripts,
+            "error_message": error_message,
+        },
+    )
+
+
+def transcript_detail(request: HttpRequest, pk: int) -> HttpResponse:
+    """Detailed transcript workspace with timed cues, continuous text, chapters, search, and export options."""
+    transcript = get_object_or_404(YouTubeTranscript, pk=pk)
+    recent_transcripts = YouTubeTranscript.objects.all()[:15]
+
+    selected_lang = request.GET.get("lang")
+    available_languages = transcript.available_languages
+
+    if selected_lang and selected_lang not in available_languages:
+        selected_lang = available_languages[0] if available_languages else None
+
+    cues = transcript.get_clean_cues(language_code=selected_lang)
+    full_text = transcript.get_full_text(language_code=selected_lang)
+    chapters = transcript.chapters
+
+    # Total word count estimation
+    word_count = len(full_text.split()) if full_text else 0
+
+    return render(
+        request,
+        "tools/youtube_tools/transcript_detail.html",
+        {
+            "transcript": transcript,
+            "cues": cues,
+            "cue_count": len(cues),
+            "full_text": full_text,
+            "word_count": word_count,
+            "chapters": chapters,
+            "available_languages": available_languages,
+            "selected_lang": selected_lang or (available_languages[0] if available_languages else "en"),
+            "recent_transcripts": recent_transcripts,
+        },
+    )
+
+
+def transcript_export(request: HttpRequest, pk: int, export_format: str) -> HttpResponse:
+    """Download transcript in requested format (.txt, .srt, .vtt, .json)."""
+    transcript = get_object_or_404(YouTubeTranscript, pk=pk)
+    selected_lang = request.GET.get("lang")
+    base_filename = sanitize_filename(transcript.title or transcript.video_id)
+
+    if export_format == "txt":
+        content = generate_txt(transcript, include_timestamps=False, language_code=selected_lang)
+        response = HttpResponse(content, content_type="text/plain; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="{base_filename}.txt"'
+        return response
+
+    elif export_format == "txt_timed":
+        content = generate_txt(transcript, include_timestamps=True, language_code=selected_lang)
+        response = HttpResponse(content, content_type="text/plain; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="{base_filename}-timed.txt"'
+        return response
+
+    elif export_format == "srt":
+        cues = transcript.get_clean_cues(language_code=selected_lang)
+        content = generate_srt(cues)
+        response = HttpResponse(content, content_type="application/x-subrip; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="{base_filename}.srt"'
+        return response
+
+    elif export_format == "vtt":
+        cues = transcript.get_clean_cues(language_code=selected_lang)
+        content = generate_vtt(cues)
+        response = HttpResponse(content, content_type="text/vtt; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="{base_filename}.vtt"'
+        return response
+
+    elif export_format == "json":
+        content = generate_json_export(transcript)
+        response = HttpResponse(content, content_type="application/json; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="{base_filename}.json"'
+        return response
+
+    raise Http404(f"Unsupported export format '{export_format}'")
+
+
+@require_POST
+def transcript_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    """Deletes a transcript record from SQLite history."""
+    transcript = get_object_or_404(YouTubeTranscript, pk=pk)
+    title = transcript.title or transcript.video_id
+    transcript.delete()
+    messages.success(request, f"Transcript for '{title}' was removed from history.")
+    return redirect("youtube_tools:index")

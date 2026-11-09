@@ -1,0 +1,582 @@
+{% extends "base.html" %}
+
+{% block title %}{{ transcript.title }} — YouTube Video to Transcript — my_toolkit{% endblock %}
+
+{% block breadcrumbs %}
+  <a href="{% url 'home' %}" class="hover:text-on-surface transition-colors">Workspace</a>
+  <span class="text-outline-variant">/</span>
+  <a href="{% url 'category_view' 'YouTube' %}" class="hover:text-on-surface transition-colors">YouTube</a>
+  <span class="text-outline-variant">/</span>
+  <a href="{% url 'youtube_tools:index' %}" class="hover:text-on-surface transition-colors">YouTube Video to Transcript</a>
+  <span class="text-outline-variant">/</span>
+  <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface font-semibold shadow-sm truncate max-w-xs">
+    <span class="truncate">{{ transcript.title|default:transcript.video_id }}</span>
+  </div>
+{% endblock %}
+
+{% block content %}
+<div class="w-full max-w-7xl mx-auto px-gutter-lg py-space-xl flex flex-col gap-space-lg">
+
+  <!-- Header Card with Metadata & Quick Actions -->
+  <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col gap-space-md">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md">
+      
+      <div class="flex items-start gap-space-md min-w-0">
+        <div class="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0 shadow-sm">
+          <span class="material-symbols-outlined text-2xl">subtitles</span>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight truncate" title="{{ transcript.title }}">
+            {{ transcript.title|default:transcript.video_id }}
+          </h1>
+
+          <div class="flex items-center gap-x-space-md gap-y-1 flex-wrap mt-1">
+            {% if transcript.channel_name %}
+              <div class="flex items-center gap-1 font-body-sm text-body-sm text-on-surface-variant font-medium">
+                <span class="material-symbols-outlined text-base text-outline">account_circle</span>
+                <span>{{ transcript.channel_name }}</span>
+              </div>
+            {% endif %}
+
+            <div class="flex items-center gap-1 font-code-sm text-code-sm text-outline">
+              <span class="material-symbols-outlined text-base">tag</span>
+              <span>{{ transcript.video_id }}</span>
+            </div>
+
+            {% if transcript.duration_seconds > 0 %}
+              <div class="flex items-center gap-1 font-body-sm text-body-sm text-outline">
+                <span class="material-symbols-outlined text-base">schedule</span>
+                <span>{{ transcript.formatted_duration }}</span>
+              </div>
+            {% endif %}
+
+            <div class="flex items-center gap-1 font-body-sm text-body-sm text-outline">
+              <span class="material-symbols-outlined text-base">segment</span>
+              <span>{{ cue_count }} cues</span>
+            </div>
+
+            <div class="flex items-center gap-1 font-body-sm text-body-sm text-outline">
+              <span class="material-symbols-outlined text-base">format_align_left</span>
+              <span>~{{ word_count }} words</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-space-sm shrink-0 flex-wrap">
+        <a
+          href="{% url 'youtube_tools:index' %}"
+          class="h-9 px-3 rounded-lg border border-outline-variant/40 hover:bg-surface-container text-on-surface font-label-sm text-label-sm font-medium flex items-center gap-1.5 transition-colors"
+        >
+          <span class="material-symbols-outlined text-base">add</span>
+          <span>New Video</span>
+        </a>
+
+        <!-- Export Dropdown -->
+        <div class="relative inline-block text-left" id="export-dropdown-container">
+          <button
+            type="button"
+            id="export-dropdown-btn"
+            class="h-9 px-3.5 bg-primary hover:bg-primary-container text-on-primary font-label-sm text-label-sm font-medium rounded-lg shadow-sm flex items-center gap-1.5 transition-colors"
+          >
+            <span class="material-symbols-outlined text-base">download</span>
+            <span>Export</span>
+            <span class="material-symbols-outlined text-sm">expand_more</span>
+          </button>
+
+          <div
+            id="export-menu"
+            class="hidden absolute right-0 mt-2 w-56 rounded-xl bg-surface-container-lowest shadow-lg border border-outline-variant/30 py-1.5 z-30 flex flex-col"
+          >
+            <div class="px-3 py-1 font-label-sm text-[11px] text-outline uppercase tracking-wider font-semibold">
+              Download Subtitles
+            </div>
+            <a
+              href="{% url 'youtube_tools:transcript_export' transcript.pk 'srt' %}{% if selected_lang %}?lang={{ selected_lang }}{% endif %}"
+              class="flex items-center gap-2 px-3 py-1.5 text-on-surface hover:bg-surface-container-high transition-colors font-body-sm text-body-sm"
+            >
+              <span class="material-symbols-outlined text-base text-outline">subtitles</span>
+              <span>SubRip (.srt)</span>
+            </a>
+            <a
+              href="{% url 'youtube_tools:transcript_export' transcript.pk 'vtt' %}{% if selected_lang %}?lang={{ selected_lang }}{% endif %}"
+              class="flex items-center gap-2 px-3 py-1.5 text-on-surface hover:bg-surface-container-high transition-colors font-body-sm text-body-sm"
+            >
+              <span class="material-symbols-outlined text-base text-outline">closed_caption</span>
+              <span>WebVTT (.vtt)</span>
+            </a>
+
+            <div class="px-3 py-1 mt-1 border-t border-outline-variant/20 font-label-sm text-[11px] text-outline uppercase tracking-wider font-semibold">
+              Download Document
+            </div>
+            <a
+              href="{% url 'youtube_tools:transcript_export' transcript.pk 'txt' %}{% if selected_lang %}?lang={{ selected_lang }}{% endif %}"
+              class="flex items-center gap-2 px-3 py-1.5 text-on-surface hover:bg-surface-container-high transition-colors font-body-sm text-body-sm"
+            >
+              <span class="material-symbols-outlined text-base text-outline">description</span>
+              <span>Plain Text (.txt)</span>
+            </a>
+            <a
+              href="{% url 'youtube_tools:transcript_export' transcript.pk 'txt_timed' %}{% if selected_lang %}?lang={{ selected_lang }}{% endif %}"
+              class="flex items-center gap-2 px-3 py-1.5 text-on-surface hover:bg-surface-container-high transition-colors font-body-sm text-body-sm"
+            >
+              <span class="material-symbols-outlined text-base text-outline">timer</span>
+              <span>Timed Text (.txt)</span>
+            </a>
+            <a
+              href="{% url 'youtube_tools:transcript_export' transcript.pk 'json' %}"
+              class="flex items-center gap-2 px-3 py-1.5 text-on-surface hover:bg-surface-container-high transition-colors font-body-sm text-body-sm"
+            >
+              <span class="material-symbols-outlined text-base text-outline">data_object</span>
+              <span>Raw Data (.json)</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Copy to Clipboard Button -->
+        <button
+          type="button"
+          id="copy-all-btn"
+          class="h-9 px-3.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm text-label-sm font-medium rounded-lg flex items-center gap-1.5 transition-colors border border-outline-variant/30"
+          title="Copy plain text to clipboard"
+        >
+          <span class="material-symbols-outlined text-base" id="copy-btn-icon">content_copy</span>
+          <span id="copy-btn-text">Copy Text</span>
+        </button>
+
+      </div>
+    </div>
+
+    <!-- Language Selector (if video has multiple tracks) -->
+    {% if available_languages|length > 1 %}
+      <div class="pt-space-sm border-t border-outline-variant/20 flex items-center gap-space-sm flex-wrap">
+        <span class="font-label-sm text-label-sm text-outline font-semibold uppercase tracking-wider flex items-center gap-1">
+          <span class="material-symbols-outlined text-base">translate</span>
+          <span>Languages:</span>
+        </span>
+        {% for lang in available_languages %}
+          <a
+            href="?lang={{ lang }}"
+            class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors {% if lang == selected_lang %}bg-primary text-on-primary shadow-sm{% else %}bg-surface-container text-on-surface hover:bg-surface-container-high{% endif %}"
+          >
+            {{ lang|upper }}
+          </a>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+  </div>
+
+  <!-- Workspace Main Layout -->
+  <div class="grid grid-cols-1 lg:grid-cols-4 gap-space-lg items-start">
+    
+    <!-- Left Sidebar: Chapters & Navigation (if available) -->
+    <div class="lg:col-span-1 flex flex-col gap-space-md order-2 lg:order-1">
+      
+      {% if chapters %}
+        <div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm border border-outline-variant/30 flex flex-col gap-space-sm">
+          <div class="flex items-center gap-2 text-on-surface font-headline-sm text-headline-sm">
+            <span class="material-symbols-outlined text-primary text-lg">view_timeline</span>
+            <span>Chapters ({{ chapters|length }})</span>
+          </div>
+          <div class="flex flex-col gap-1 max-h-80 overflow-y-auto pr-1">
+            {% for ch in chapters %}
+              <button
+                type="button"
+                class="chapter-jump-btn text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container-high transition-colors flex items-center justify-between gap-2 group"
+                data-timestamp="{{ ch.start_time }}"
+              >
+                <span class="font-body-sm text-body-sm text-on-surface group-hover:text-primary transition-colors truncate">
+                  {{ ch.title }}
+                </span>
+                <span class="font-code-sm text-code-sm text-outline group-hover:text-on-surface shrink-0">
+                  {{ ch.start_formatted }}
+                </span>
+              </button>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+
+      <!-- Recent Transcripts Drawer -->
+      <div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm border border-outline-variant/30 flex flex-col gap-space-sm">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2 text-on-surface font-headline-sm text-headline-sm">
+            <span class="material-symbols-outlined text-outline text-lg">history</span>
+            <span>Recent</span>
+          </div>
+          <a href="{% url 'youtube_tools:index' %}" class="text-xs text-primary hover:underline">View all</a>
+        </div>
+        <div class="flex flex-col gap-1 max-h-64 overflow-y-auto pr-1">
+          {% for r in recent_transcripts %}
+            <a
+              href="{{ r.get_absolute_url }}"
+              class="px-2 py-1.5 rounded-lg hover:bg-surface-container-high transition-colors flex flex-col gap-0.5 {% if r.pk == transcript.pk %}bg-surface-container font-semibold{% endif %}"
+            >
+              <span class="font-body-sm text-body-sm text-on-surface truncate">{{ r.title|default:r.video_id }}</span>
+              <span class="font-body-sm text-[11px] text-outline">{{ r.created_at|date:"M j" }} &bull; {{ r.formatted_duration }}</span>
+            </a>
+          {% empty %}
+            <p class="font-body-sm text-body-sm text-outline">No other transcripts saved.</p>
+          {% endfor %}
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Main Workspace Area: Tabs + Search + Transcript Content -->
+    <div class="lg:col-span-3 flex flex-col gap-space-md order-1 lg:order-2">
+      
+      <!-- Workspace Toolbar Card -->
+      <div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm border border-outline-variant/30 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-space-sm">
+        
+        <!-- View Mode Tabs -->
+        <div class="flex items-center gap-1 p-1 bg-surface-container rounded-lg shrink-0" role="tablist">
+          <button
+            type="button"
+            id="tab-timed"
+            class="tab-btn px-3 py-1.5 rounded-md font-label-sm text-label-sm font-semibold transition-all bg-surface-container-lowest text-on-surface shadow-sm"
+            data-target="view-timed"
+          >
+            <span class="flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-base">timer</span>
+              <span>Timed Captions</span>
+            </span>
+          </button>
+          
+          <button
+            type="button"
+            id="tab-clean"
+            class="tab-btn px-3 py-1.5 rounded-md font-label-sm text-label-sm font-medium transition-all text-on-surface-variant hover:text-on-surface"
+            data-target="view-clean"
+          >
+            <span class="flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-base">notes</span>
+              <span>Clean Text</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            id="tab-meta"
+            class="tab-btn px-3 py-1.5 rounded-md font-label-sm text-label-sm font-medium transition-all text-on-surface-variant hover:text-on-surface"
+            data-target="view-meta"
+          >
+            <span class="flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-base">info</span>
+              <span>Info &amp; JSON</span>
+            </span>
+          </button>
+        </div>
+
+        <!-- Live In-Transcript Search -->
+        <div class="relative flex-1 max-w-sm" id="search-container">
+          <span class="material-symbols-outlined text-outline absolute left-3 top-1/2 -translate-y-1/2 text-base">search</span>
+          <input
+            type="text"
+            id="transcript-search-input"
+            class="w-full h-9 pl-9 pr-8 rounded-lg bg-surface-container-low text-on-surface font-body-sm text-body-sm placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary/40 border border-outline-variant/40"
+            placeholder="Search dialogue words..."
+          >
+          <button
+            type="button"
+            id="clear-search-btn"
+            class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface text-sm"
+          >
+            <span class="material-symbols-outlined text-base">close</span>
+          </button>
+        </div>
+
+        <div id="search-counter" class="hidden text-xs text-on-surface-variant font-medium shrink-0 self-center">
+          <span id="match-count">0</span> matches
+        </div>
+
+      </div>
+
+      <!-- Tab View 1: Timed Captions Dialogue -->
+      <div id="view-timed" class="tab-pane flex flex-col gap-1.5">
+        {% if cues %}
+          <div class="flex flex-col gap-1.5 max-h-[750px] overflow-y-auto pr-1" id="cues-container">
+            {% for cue in cues %}
+              <div
+                class="cue-item group rounded-lg bg-surface-container-lowest p-space-sm border border-outline-variant/20 hover:border-primary/40 hover:bg-surface-container-low/40 transition-all flex items-start gap-space-md"
+                data-start="{{ cue.start }}"
+              >
+                <!-- Timestamp Pill -->
+                <span class="font-code-sm text-code-sm text-primary font-semibold px-2 py-0.5 rounded bg-primary/10 shrink-0 select-none">
+                  {{ cue.start_formatted }}
+                </span>
+
+                <!-- Caption Dialogue Text -->
+                <p class="cue-text flex-1 font-body-md text-body-md text-on-surface leading-relaxed">
+                  {{ cue.text }}
+                </p>
+
+                <!-- Copy Single Line Action -->
+                <button
+                  type="button"
+                  class="copy-cue-btn opacity-0 group-hover:opacity-100 p-1 text-outline hover:text-primary transition-opacity rounded"
+                  title="Copy this line"
+                  data-text="[{{ cue.start_formatted }}] {{ cue.text }}"
+                >
+                  <span class="material-symbols-outlined text-base">content_copy</span>
+                </button>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="rounded-xl bg-surface-container-lowest p-space-xl border border-outline-variant/30 text-center py-12">
+            <p class="font-body-md text-body-md text-on-surface-variant">No timestamped cues available.</p>
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Tab View 2: Clean Text Paragraphs -->
+      <div id="view-clean" class="tab-pane hidden">
+        <div class="rounded-xl bg-surface-container-lowest p-space-xl border border-outline-variant/30 shadow-sm flex flex-col gap-space-md">
+          <div class="flex items-center justify-between pb-space-sm border-b border-outline-variant/20">
+            <span class="font-label-sm text-label-sm text-outline uppercase tracking-wider font-semibold">Continuous Reading Mode</span>
+            <span class="font-body-sm text-body-sm text-outline">~{{ word_count }} words</span>
+          </div>
+
+          <div id="clean-text-body" class="font-body-lg text-body-lg text-on-surface leading-loose whitespace-pre-line select-text">
+            {{ full_text }}
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab View 3: Info & Raw JSON -->
+      <div id="view-meta" class="tab-pane hidden flex flex-col gap-space-md">
+        <!-- Metadata summary -->
+        <div class="rounded-xl bg-surface-container-lowest p-space-lg border border-outline-variant/30 shadow-sm flex flex-col gap-space-md">
+          <h3 class="font-headline-sm text-headline-sm text-on-surface">Video Details</h3>
+          <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-space-lg gap-y-space-sm font-body-sm text-body-sm">
+            <div>
+              <dt class="text-outline font-medium">Title:</dt>
+              <dd class="text-on-surface font-semibold mt-0.5">{{ transcript.title }}</dd>
+            </div>
+            <div>
+              <dt class="text-outline font-medium">Channel:</dt>
+              <dd class="text-on-surface font-semibold mt-0.5">{{ transcript.channel_name|default:"—" }}</dd>
+            </div>
+            <div>
+              <dt class="text-outline font-medium">Category:</dt>
+              <dd class="text-on-surface mt-0.5">{{ transcript.category|default:"—" }}</dd>
+            </div>
+            <div>
+              <dt class="text-outline font-medium">Published Date:</dt>
+              <dd class="text-on-surface mt-0.5">{{ transcript.publish_date|default:"—" }}</dd>
+            </div>
+            <div>
+              <dt class="text-outline font-medium">Duration:</dt>
+              <dd class="text-on-surface mt-0.5">{{ transcript.formatted_duration }} ({{ transcript.duration_seconds }}s)</dd>
+            </div>
+            <div>
+              <dt class="text-outline font-medium">Video ID:</dt>
+              <dd class="text-on-surface font-code-sm text-code-sm mt-0.5">{{ transcript.video_id }}</dd>
+            </div>
+          </dl>
+
+          {% if transcript.description %}
+            <div class="pt-space-sm border-t border-outline-variant/20 flex flex-col gap-1">
+              <span class="text-outline font-medium font-body-sm text-body-sm">Description:</span>
+              <p class="font-body-sm text-body-sm text-on-surface-variant whitespace-pre-line max-h-48 overflow-y-auto bg-surface-container-low p-space-sm rounded-lg">
+                {{ transcript.description }}
+              </p>
+            </div>
+          {% endif %}
+        </div>
+
+        <!-- Raw JSON Viewer -->
+        <div class="rounded-xl bg-surface-container-lowest p-space-lg border border-outline-variant/30 shadow-sm flex flex-col gap-space-sm">
+          <div class="flex items-center justify-between">
+            <h3 class="font-headline-sm text-headline-sm text-on-surface">Raw API Payload</h3>
+            <a
+              href="{% url 'youtube_tools:transcript_export' transcript.pk 'json' %}"
+              class="text-xs text-primary hover:underline flex items-center gap-1"
+            >
+              <span class="material-symbols-outlined text-sm">download</span>
+              <span>Download JSON</span>
+            </a>
+          </div>
+          <pre class="font-code-sm text-code-sm bg-surface-container p-space-md rounded-lg overflow-x-auto max-h-96 text-on-surface"><code>{{ transcript.raw_data|safe }}</code></pre>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+</div>
+
+<!-- Hidden full text container for clipboard copy -->
+<textarea id="hidden-full-text" class="hidden">{{ full_text }}</textarea>
+
+<script>
+  // 1. Tab Switching
+  const tabs = document.querySelectorAll('.tab-btn');
+  const panes = document.querySelectorAll('.tab-pane');
+
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      const targetId = tab.dataset.target;
+
+      tabs.forEach(t => {
+        t.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm', 'font-semibold');
+        t.classList.add('text-on-surface-variant', 'font-medium');
+      });
+      tab.classList.remove('text-on-surface-variant', 'font-medium');
+      tab.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm', 'font-semibold');
+
+      panes.forEach(pane => {
+        if (pane.id === targetId) {
+          pane.classList.remove('hidden');
+        } else {
+          pane.classList.add('hidden');
+        }
+      });
+    });
+  });
+
+  // 2. Export Dropdown Toggle
+  const exportBtn = document.getElementById('export-dropdown-btn');
+  const exportMenu = document.getElementById('export-menu');
+
+  if (exportBtn && exportMenu) {
+    exportBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exportMenu.classList.toggle('hidden');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!exportMenu.contains(e.target) && !exportBtn.contains(e.target)) {
+        exportMenu.classList.add('hidden');
+      }
+    });
+  }
+
+  // 3. Copy to Clipboard (Full Text)
+  const copyBtn = document.getElementById('copy-all-btn');
+  const copyBtnText = document.getElementById('copy-btn-text');
+  const copyBtnIcon = document.getElementById('copy-btn-icon');
+  const hiddenText = document.getElementById('hidden-full-text');
+
+  if (copyBtn && hiddenText) {
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(hiddenText.value);
+        copyBtnText.textContent = 'Copied!';
+        copyBtnIcon.textContent = 'check';
+        copyBtn.classList.add('bg-emerald-500', 'text-white');
+        setTimeout(() => {
+          copyBtnText.textContent = 'Copy Text';
+          copyBtnIcon.textContent = 'content_copy';
+          copyBtn.classList.remove('bg-emerald-500', 'text-white');
+        }, 2000);
+      } catch (err) {
+        console.error('Clipboard copy failed:', err);
+      }
+    });
+  }
+
+  // 4. Copy individual cue line
+  document.querySelectorAll('.copy-cue-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const text = btn.dataset.text;
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        const icon = btn.querySelector('.material-symbols-outlined');
+        if (icon) {
+          const original = icon.textContent;
+          icon.textContent = 'check';
+          icon.classList.add('text-emerald-500');
+          setTimeout(() => {
+            icon.textContent = original;
+            icon.classList.remove('text-emerald-500');
+          }, 1500);
+        }
+      } catch (err) {
+        console.error('Copy cue failed:', err);
+      }
+    });
+  });
+
+  // 5. In-page live search & filtering
+  const searchInput = document.getElementById('transcript-search-input');
+  const clearBtn = document.getElementById('clear-search-btn');
+  const searchCounter = document.getElementById('search-counter');
+  const matchCount = document.getElementById('match-count');
+  const cueItems = document.querySelectorAll('.cue-item');
+
+  function filterCues() {
+    const query = searchInput.value.trim().toLowerCase();
+    if (!query) {
+      cueItems.forEach(item => item.classList.remove('hidden'));
+      clearBtn.classList.add('hidden');
+      searchCounter.classList.add('hidden');
+      return;
+    }
+
+    clearBtn.classList.remove('hidden');
+    searchCounter.classList.remove('hidden');
+
+    let matches = 0;
+    cueItems.forEach(item => {
+      const textElem = item.querySelector('.cue-text');
+      const text = (textElem ? textElem.textContent : '').toLowerCase();
+      if (text.includes(query)) {
+        item.classList.remove('hidden');
+        matches++;
+      } else {
+        item.classList.add('hidden');
+      }
+    });
+
+    matchCount.textContent = matches;
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener('input', filterCues);
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      filterCues();
+      searchInput.focus();
+    });
+  }
+
+  // 6. Chapter jump smooth scrolling
+  document.querySelectorAll('.chapter-jump-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      // Ensure timed view tab is active
+      const tabTimed = document.getElementById('tab-timed');
+      if (tabTimed) tabTimed.click();
+
+      const time = parseFloat(btn.dataset.timestamp || 0);
+      let closestCue = null;
+      let minDiff = Infinity;
+
+      cueItems.forEach(item => {
+        const start = parseFloat(item.dataset.start || 0);
+        const diff = Math.abs(start - time);
+        if (diff < minDiff) {
+          minDiff = diff;
+          closestCue = item;
+        }
+      });
+
+      if (closestCue) {
+        closestCue.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        closestCue.classList.add('ring-2', 'ring-primary', 'bg-primary/5');
+        setTimeout(() => {
+          closestCue.classList.remove('ring-2', 'ring-primary', 'bg-primary/5');
+        }, 2000);
+      }
+    });
+  });
+</script>
+{% endblock %}
