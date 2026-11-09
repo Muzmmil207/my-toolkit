@@ -24,8 +24,9 @@ The project foundation is engineered specifically for modular extensibility:
 | **Package & Environment Manager** | `uv` |
 | **Backend Framework** | Django 6.1+ |
 | **Database** | SQLite (located in `data/db.sqlite3`) |
-| **Frontend Styling** | Tailwind CSS Play CDN (`forms`, `container-queries` plugins) |
-| **Frontend Scripts** | Vanilla JavaScript (no node / npm build step) |
+| **Frontend Styling** | Tailwind CSS v3 (`forms`, `container-queries` plugins, compiled via `pnpm`) |
+| **Frontend Assets** | Self-hosted local fonts (Inter, JetBrains Mono) & Material Symbols (offline) |
+| **Frontend Scripts** | Vanilla JavaScript |
 | **Test Runner** | Django built-in test framework |
 
 ### Dependency Policy
@@ -38,7 +39,8 @@ The project foundation is engineered specifically for modular extensibility:
 
 - **Python**: 3.12 or newer.
 - **`uv`**: Installed on your system ([astral.sh/uv](https://docs.astral.sh/uv/getting-started/installation/)).
-- **Internet connection**: Required during initial setup to download packages and at runtime for the Tailwind Play CDN script.
+- **`pnpm` & Node.js**: Installed on your system for compiling Tailwind CSS when updating templates.
+- **Offline-First**: The repository commits compiled `static/css/app.css` and local fonts, so the application runs 100% styled offline out of the box with zero runtime internet connection.
 
 ---
 
@@ -72,7 +74,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
 
 ### Windows PowerShell Commands
 
-On Windows 11 PowerShell, run the exact same commands:
+On Windows 11 PowerShell, run:
 
 ```powershell
 uv sync
@@ -80,6 +82,24 @@ uv run python manage.py migrate
 uv run python manage.py check
 uv run python manage.py test
 uv run python manage.py runserver 127.0.0.1:8000
+```
+
+### Tailwind CSS Frontend Commands (via `pnpm`)
+
+The repository already comes with pre-compiled CSS and fonts so running `pnpm` is not required to run the app. When modifying HTML templates or creating new tools that introduce Tailwind classes:
+
+```powershell
+# 1. Install frontend dependencies (first time only)
+pnpm install
+
+# 2. Build and minify CSS bundle for static/css/app.css
+pnpm run build
+
+# 3. Or watch templates and auto-recompile CSS on changes
+pnpm run watch
+
+# 4. Or run Django development server + Tailwind watch concurrently
+pnpm run dev
 ```
 
 ---
@@ -94,6 +114,9 @@ my-toolkit/                     # Repository & project root
 ├── .python-version             # Python version pin (3.12)
 ├── .gitignore                  # Ignores .venv, sqlite db, media, temp files, and secrets
 ├── README.md                   # Project documentation and agent instructions
+├── package.json                # Frontend package configuration (Tailwind & dev scripts)
+├── pnpm-lock.yaml              # Committed exact pnpm lockfile
+├── tailwind.config.js          # Tailwind CSS design system and content paths
 ├── my_toolkit/                 # Django configuration package (settings & root URLs)
 │   ├── __init__.py
 │   ├── settings.py             # Configures apps, paths, and TOOL_MANIFESTS
@@ -113,10 +136,12 @@ my-toolkit/                     # Repository & project root
 ├── tools/                      # Namespace package for future tool apps
 │   └── __init__.py
 ├── templates/
-│   └── base.html               # Shared base layout with Tailwind CDN and navigation
+│   └── base.html               # Shared base layout with offline styles and navigation
 ├── static/
+│   ├── fonts/                  # Self-hosted woff2 fonts (Inter, JetBrains Mono, Material Symbols)
 │   ├── css/
-│   │   └── app.css             # Custom utility CSS
+│   │   ├── input.css           # Tailwind source CSS with @font-face and custom rules
+│   │   └── app.css             # Compiled, minified CSS bundle
 │   └── js/
 │       └── app.js              # Client-side instant search & keyboard shortcuts
 ├── data/                       # Local persistent data (never committed)
@@ -213,4 +238,4 @@ Follow these mandatory instructions:
 - **Database**: SQLite database is kept at `data/db.sqlite3`.
 - **Media**: Persistent uploads and outputs go to `data/media/`.
 - **Temporary Files**: Use `settings.TEMP_DIR` (`temp/`) for temporary processing. Both `data/*.sqlite3*`, `data/media/*`, and `temp/*` are excluded from git.
-- **Tailwind Play CDN**: The project uses Tailwind CSS Play CDN (`<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>`). An internet connection is required in development for styles to render.
+- **Offline Tailwind & Fonts**: The project compiles Tailwind CSS locally into `static/css/app.css` and bundles font files locally in `static/fonts/`. No internet connection is needed to render typography, icons, or design styles.

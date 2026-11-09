@@ -54,22 +54,21 @@ class HomePageScaffoldTests(TestCase):
         self.assertIn('No tools registered yet', content)
         self.assertIn('tools/', content)
 
-    def test_tailwind_cdn_present(self):
+    def test_tailwind_static_css_present(self):
         response = self.client.get('/')
         content = response.content.decode('utf-8')
-        expected_script = '<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>'
-        self.assertIn(expected_script, content)
+        self.assertIn('css/app.css', content)
+        # Ensure offline: external CDN script should not be present
+        self.assertNotIn('cdn.tailwindcss.com', content)
 
     def test_stitch_design_assets_and_command_palette(self):
         response = self.client.get('/')
         content = response.content.decode('utf-8')
-        self.assertIn('Inter', content)
-        self.assertIn('JetBrains+Mono', content)
-        self.assertIn('Material+Symbols+Outlined', content)
-        self.assertIn('tailwind.config =', content)
         self.assertIn('id="command-palette-backdrop"', content)
         self.assertIn('css/app.css', content)
         self.assertIn('js/app.js', content)
+        # External Google Fonts should not be loaded from CDN
+        self.assertNotIn('fonts.googleapis.com', content)
 
 
 class ToolRegistryTests(TestCase):
