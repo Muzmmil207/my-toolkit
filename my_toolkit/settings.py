@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     # Tool apps
     'tools.audio_tools.apps.AudioToolsConfig',
     'tools.youtube_tools.apps.YoutubeToolsConfig',
+    'tools.tts_tools.apps.TtsToolsConfig',
 ]
 
 MIDDLEWARE = [
@@ -187,6 +188,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 TOOL_MANIFESTS: list[str] = [
     'tools.audio_tools.manifest:TOOLS',
     'tools.youtube_tools.manifest:TOOLS',
+    'tools.tts_tools.manifest:TOOLS',
 ]
 
 # -----------------------------------------------------------------------------
@@ -196,3 +198,12 @@ YOUTUBE_TRANSCRIPT_API_KEY = os.environ.get(
     'YOUTUBE_TRANSCRIPT_API_KEY',
     'Basic 69f89cafdd7992ce5dcec3de',
 )
+
+# -----------------------------------------------------------------------------
+# ElevenLabs Text-to-Speech Configuration
+# Comma-separated list of API keys in environment / settings
+# -----------------------------------------------------------------------------
+_elevenlabs_keys_env = os.environ.get('ELEVENLABS_API_KEYS', '')
+ELEVENLABS_API_KEYS: list[str] = [
+    k.strip() for k in _elevenlabs_keys_env.split(',') if k.strip()
+]

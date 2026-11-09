@@ -1,0 +1,452 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Text-to-Speech Studio — my_toolkit{% endblock %}
+
+{% block breadcrumbs %}
+  <a href="{% url 'home' %}" class="hover:text-on-surface transition-colors">Workspace</a>
+  <span class="text-outline-variant">/</span>
+  <a href="{% url 'category_view' 'Audio' %}" class="hover:text-on-surface transition-colors">Audio</a>
+  <span class="text-outline-variant">/</span>
+  <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface font-semibold shadow-sm">
+    <span>Text-to-Speech Studio</span>
+  </div>
+{% endblock %}
+
+{% block content %}
+<div id="tts-app"
+     data-csrf="{{ csrf_token }}"
+     data-generate-url="{% url 'tts_tools:generate' %}"
+     data-voices-url="{% url 'tts_tools:voices' %}"
+     data-presets-url="{% url 'tts_tools:preset_manage' %}"
+     class="w-full max-w-7xl mx-auto px-gutter-lg py-space-xl flex flex-col gap-space-lg">
+
+  <!-- Header Card -->
+  <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+    <div class="flex items-start md:items-center gap-space-md">
+      <div class="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0 shadow-sm">
+        <span class="material-symbols-outlined text-2xl">speech_to_text</span>
+      </div>
+      <div class="flex flex-col">
+        <div class="flex items-center gap-space-sm flex-wrap">
+          <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">
+            Text-to-Speech Studio
+          </h1>
+          <div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-label-sm text-label-sm font-medium border border-primary/20">
+            <span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+            <span>Neural Speech Active</span>
+          </div>
+          {% if configured_keys_count > 0 %}
+          <div class="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-label-sm text-label-sm border border-emerald-200 dark:border-emerald-800">
+            <span class="material-symbols-outlined text-sm">key</span>
+            <span>{{ eligible_keys_count }}/{{ configured_keys_count }} ElevenLabs Keys Ready</span>
+          </div>
+          {% else %}
+          <div class="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-label-sm text-label-sm border border-amber-200 dark:border-amber-800" title="Add keys to ELEVENLABS_API_KEYS in .env or settings">
+            <span class="material-symbols-outlined text-sm">info</span>
+            <span>Edge-TTS Free Neural Engine Ready</span>
+          </div>
+          {% endif %}
+        </div>
+        <p class="font-body-md text-body-md text-on-surface-variant mt-0.5 max-w-2xl">
+          Transform written text into natural speech with ElevenLabs multi-key failover and free Microsoft Edge neural voices.
+        </p>
+      </div>
+    </div>
+
+    <!-- Notification / Fallback Banner -->
+    <div id="status-toast" class="hidden rounded-lg px-3 py-2 text-sm border flex items-center gap-2"></div>
+  </div>
+
+  <!-- Fallback Alert Box (Dynamic) -->
+  <div id="fallback-alert" class="hidden rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-space-md text-amber-900 dark:text-amber-200 text-sm flex items-start gap-3 shadow-sm">
+    <span class="material-symbols-outlined text-amber-600 dark:text-amber-400 shrink-0 mt-0.5">swap_horiz</span>
+    <div>
+      <p class="font-semibold" id="fallback-alert-title">ElevenLabs Quota Handover</p>
+      <p class="text-xs text-amber-800 dark:text-amber-300 mt-0.5" id="fallback-alert-body">
+        All ElevenLabs API keys reached their monthly limit. Voice was automatically synthesized with Microsoft Edge neural engine.
+      </p>
+    </div>
+  </div>
+
+  <!-- Main Layout Grid: Studio Workbench (Left 7 Cols) + Audio Player & History (Right 5 Cols) -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
+
+    <!-- Left Column: Synthesizer Controls & Text Input -->
+    <div class="lg:col-span-7 flex flex-col gap-space-md">
+
+      <!-- Workbench Card -->
+      <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col gap-space-md">
+
+        <!-- Provider Switch Tabs -->
+        <div>
+          <label class="block font-label-md text-label-md font-medium text-on-surface mb-2">Speech Engine Provider</label>
+          <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-surface-container-low border border-outline-variant/30">
+            <button type="button" id="provider-elevenlabs-btn"
+                    class="provider-btn flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-label-md text-label-md font-semibold transition-all shadow-sm bg-primary text-on-primary">
+              <span class="material-symbols-outlined text-lg">auto_awesome</span>
+              <span>ElevenLabs (AI Cloud)</span>
+            </button>
+            <button type="button" id="provider-edge-btn"
+                    class="provider-btn flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-label-md text-label-md font-medium transition-all text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high">
+              <span class="material-symbols-outlined text-lg">public</span>
+              <span>Microsoft Edge (Free Neural)</span>
+            </button>
+          </div>
+          <input type="hidden" id="selected-provider" value="elevenlabs">
+        </div>
+
+        <!-- Presets Row -->
+        <div class="rounded-lg bg-surface-container-low/70 p-3 border border-outline-variant/20 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-1 min-w-0">
+            <span class="material-symbols-outlined text-primary text-base shrink-0">bookmark</span>
+            <span class="font-label-sm text-label-sm font-medium text-on-surface shrink-0">Preset:</span>
+            <select id="preset-selector" class="form-select flex-1 text-xs py-1 px-2 rounded-lg border-outline-variant/40 bg-surface-container-lowest text-on-surface">
+              <option value="">-- Custom / Default --</option>
+              {% for preset in presets %}
+                <option value="{{ preset.id }}"
+                        data-provider="{{ preset.provider }}"
+                        data-voice-id="{{ preset.voice_id }}"
+                        data-voice-name="{{ preset.voice_name }}"
+                        data-model-id="{{ preset.model_id }}"
+                        data-settings='{{ preset.settings_json|safe }}'
+                        {% if preset.is_default %}selected{% endif %}>
+                  {{ preset.name }}{% if preset.is_default %} (Default){% endif %}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" id="save-preset-modal-open-btn"
+                    class="px-2.5 py-1 text-xs rounded-lg border border-outline-variant/40 hover:bg-surface-container-high text-on-surface transition-colors flex items-center gap-1">
+              <span class="material-symbols-outlined text-xs">save</span>
+              <span>Save Preset</span>
+            </button>
+            <button type="button" id="set-default-preset-btn"
+                    class="px-2.5 py-1 text-xs rounded-lg border border-outline-variant/40 hover:bg-surface-container-high text-on-surface transition-colors flex items-center gap-1"
+                    title="Set currently selected preset as default">
+              <span class="material-symbols-outlined text-xs">grade</span>
+              <span>Set as Default</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Voice Selection -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="voice-select" class="font-label-sm text-label-sm font-medium text-on-surface">Voice</label>
+              <button type="button" id="refresh-voices-btn" class="text-xs text-primary hover:underline flex items-center gap-0.5">
+                <span class="material-symbols-outlined text-xs">refresh</span>
+                <span>Refresh</span>
+              </button>
+            </div>
+            <select id="voice-select" class="form-select w-full text-sm rounded-lg border-outline-variant/40 bg-surface-container-lowest text-on-surface py-2 px-3">
+              <!-- Filled dynamically via JS depending on active provider -->
+            </select>
+            <input type="hidden" id="selected-voice-name" value="">
+          </div>
+
+          <!-- Model selection (ElevenLabs only) -->
+          <div id="eleven-model-container">
+            <label for="model-select" class="block font-label-sm text-label-sm font-medium text-on-surface mb-1">Model</label>
+            <select id="model-select" class="form-select w-full text-sm rounded-lg border-outline-variant/40 bg-surface-container-lowest text-on-surface py-2 px-3">
+              <option value="eleven_multilingual_v2" selected>Eleven Multilingual v2 (Best Quality)</option>
+              <option value="eleven_turbo_v2_5">Eleven Turbo v2.5 (Fastest)</option>
+              <option value="eleven_monolingual_v1">Eleven English v1</option>
+            </select>
+          </div>
+
+          <!-- Speed / Rate selection (Edge-TTS only) -->
+          <div id="edge-rate-container" class="hidden">
+            <label for="edge-rate-select" class="block font-label-sm text-label-sm font-medium text-on-surface mb-1">Speaking Rate</label>
+            <select id="edge-rate-select" class="form-select w-full text-sm rounded-lg border-outline-variant/40 bg-surface-container-lowest text-on-surface py-2 px-3">
+              <option value="-50%">-50% (Very Slow)</option>
+              <option value="-20%">-20% (Slow)</option>
+              <option value="+0%" selected>0% (Normal Speed)</option>
+              <option value="+15%">+15% (Brisk)</option>
+              <option value="+30%">+30% (Fast)</option>
+              <option value="+50%">+50% (Very Fast)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Voice Settings Accordion / Details -->
+        <details class="group rounded-lg bg-surface-container-low/50 border border-outline-variant/20 p-3 text-sm">
+          <summary class="font-label-sm text-label-sm font-medium text-on-surface cursor-pointer flex items-center justify-between list-none">
+            <span class="flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-sm text-on-surface-variant">tune</span>
+              <span>Advanced Voice Tuning &amp; Sliders</span>
+            </span>
+            <span class="material-symbols-outlined text-sm transition-transform group-open:rotate-180">expand_more</span>
+          </summary>
+
+          <!-- ElevenLabs Tuning Controls -->
+          <div id="eleven-tuning-controls" class="pt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="font-medium text-on-surface">Stability</span>
+                <span id="stability-val" class="text-on-surface-variant">0.50</span>
+              </div>
+              <input type="range" id="stability-slider" min="0" max="1" step="0.05" value="0.5"
+                     class="w-full accent-primary cursor-pointer">
+              <span class="text-[11px] text-on-surface-variant">Lower = more expressive; Higher = steadier</span>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="font-medium text-on-surface">Clarity + Similarity</span>
+                <span id="similarity-val" class="text-on-surface-variant">0.75</span>
+              </div>
+              <input type="range" id="similarity-slider" min="0" max="1" step="0.05" value="0.75"
+                     class="w-full accent-primary cursor-pointer">
+              <span class="text-[11px] text-on-surface-variant">Enhances clarity and voice resemblance</span>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="font-medium text-on-surface">Style Exaggeration</span>
+                <span id="style-val" class="text-on-surface-variant">0.00</span>
+              </div>
+              <input type="range" id="style-slider" min="0" max="1" step="0.05" value="0.0"
+                     class="w-full accent-primary cursor-pointer">
+            </div>
+            <div class="flex items-center gap-2 pt-2">
+              <input type="checkbox" id="speaker-boost-chk" checked
+                     class="rounded border-outline-variant text-primary focus:ring-primary h-4 w-4">
+              <label for="speaker-boost-chk" class="text-xs text-on-surface cursor-pointer">Speaker Boost (improves presence)</label>
+            </div>
+          </div>
+
+          <!-- Edge-TTS Tuning Controls -->
+          <div id="edge-tuning-controls" class="hidden pt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+              <label for="edge-pitch-select" class="block font-medium text-on-surface mb-1">Pitch</label>
+              <select id="edge-pitch-select" class="form-select w-full text-xs rounded-lg border-outline-variant/40 bg-surface-container-lowest text-on-surface py-1.5 px-2">
+                <option value="-20Hz">Deep (-20Hz)</option>
+                <option value="-10Hz">Low (-10Hz)</option>
+                <option value="+0Hz" selected>Default (0Hz)</option>
+                <option value="+10Hz">High (+10Hz)</option>
+                <option value="+20Hz">Higher (+20Hz)</option>
+              </select>
+            </div>
+            <div>
+              <label for="edge-volume-select" class="block font-medium text-on-surface mb-1">Volume</label>
+              <select id="edge-volume-select" class="form-select w-full text-xs rounded-lg border-outline-variant/40 bg-surface-container-lowest text-on-surface py-1.5 px-2">
+                <option value="-20%">Quiet (-20%)</option>
+                <option value="+0%" selected>Default (100%)</option>
+                <option value="+20%">Louder (+20%)</option>
+              </select>
+            </div>
+          </div>
+        </details>
+
+        <!-- Text Input with Drag & Drop / File Upload -->
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between">
+            <label for="tts-text-input" class="font-label-sm text-label-sm font-medium text-on-surface">Text to Synthesize</label>
+            <div class="flex items-center gap-3">
+              <span id="char-counter" class="text-xs text-on-surface-variant font-mono">0 characters</span>
+              <button type="button" id="clear-text-btn" class="text-xs text-on-surface-variant hover:text-error transition-colors">Clear</button>
+            </div>
+          </div>
+
+          <div id="drop-zone" class="relative group">
+            <textarea id="tts-text-input" rows="8"
+                      placeholder="Type or paste your text here, or drag & drop a .txt or .md file into this box..."
+                      class="form-textarea w-full rounded-xl border border-outline-variant/50 focus:border-primary focus:ring-1 focus:ring-primary bg-surface-container-lowest text-on-surface text-sm p-3 transition-colors resize-y font-body-md"></textarea>
+
+            <!-- File Upload Action Strip -->
+            <div class="absolute bottom-2.5 right-3 flex items-center gap-2">
+              <label for="text-file-input"
+                     class="px-2.5 py-1 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-medium cursor-pointer shadow-sm border border-outline-variant/30 flex items-center gap-1 transition-colors">
+                <span class="material-symbols-outlined text-xs">upload_file</span>
+                <span>Upload .txt / .md</span>
+              </label>
+              <input type="file" id="text-file-input" accept=".txt,.md" class="hidden">
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Row -->
+        <div class="flex items-center justify-between pt-1">
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-on-surface-variant flex items-center gap-1">
+              <span class="material-symbols-outlined text-xs">splitscreen</span>
+              <span>Long texts automatically chunked &amp; stitched</span>
+            </span>
+          </div>
+
+          <button type="button" id="generate-speech-btn"
+                  class="flex items-center gap-2 px-6 py-2.5 rounded-xl font-label-md text-label-md font-semibold transition-all shadow-sm bg-primary text-on-primary hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed">
+            <span id="btn-spinner" class="hidden material-symbols-outlined text-base animate-spin">progress_activity</span>
+            <span id="btn-icon" class="material-symbols-outlined text-base">record_voice_over</span>
+            <span id="btn-label">Generate Audio</span>
+          </button>
+        </div>
+
+        <!-- Live Progress Status Strip -->
+        <div id="progress-strip" class="hidden rounded-lg bg-primary/10 border border-primary/20 p-2.5 flex items-center gap-2 text-xs text-primary">
+          <span class="material-symbols-outlined text-base animate-spin">sync</span>
+          <span id="progress-text">Synthesizing audio...</span>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Right Column: Active Player & Generation History -->
+    <div class="lg:col-span-5 flex flex-col gap-space-md">
+
+      <!-- Active Player Card -->
+      <div id="active-player-card" class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col gap-space-md">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-primary text-xl">audiotrack</span>
+            <h2 class="font-title-sm text-title-sm font-semibold text-on-surface">Audio Player</h2>
+          </div>
+          <span id="player-provider-badge" class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface-container-high text-on-surface-variant">Ready</span>
+        </div>
+
+        <div id="player-placeholder" class="py-8 text-center text-on-surface-variant flex flex-col items-center justify-center gap-2">
+          <span class="material-symbols-outlined text-4xl text-outline-variant">volume_up</span>
+          <p class="text-xs">Generate speech or select an item from history to listen.</p>
+        </div>
+
+        <!-- Native Audio Controller (Visible once audio is ready) -->
+        <div id="player-controls" class="hidden flex flex-col gap-3">
+          <audio id="audio-element" preload="auto" class="w-full"></audio>
+
+          <!-- Waveform / Custom scrubber -->
+          <div class="flex flex-col gap-1">
+            <input type="range" id="seek-bar" value="0" min="0" step="0.1" class="w-full accent-primary cursor-pointer">
+            <div class="flex justify-between text-[11px] text-on-surface-variant font-mono">
+              <span id="current-time">0:00</span>
+              <span id="duration-time">0:00</span>
+            </div>
+          </div>
+
+          <!-- Playback Actions -->
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <button type="button" id="play-pause-btn" class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center shadow hover:bg-primary/90 transition-transform active:scale-95">
+                <span id="play-pause-icon" class="material-symbols-outlined text-xl">play_arrow</span>
+              </button>
+              <div class="flex items-center gap-1">
+                <button type="button" class="speed-btn px-2 py-1 text-xs rounded hover:bg-surface-container-high text-on-surface-variant" data-speed="0.75">0.75x</button>
+                <button type="button" class="speed-btn px-2 py-1 text-xs rounded bg-surface-container-high text-on-surface font-semibold" data-speed="1.0">1.0x</button>
+                <button type="button" class="speed-btn px-2 py-1 text-xs rounded hover:bg-surface-container-high text-on-surface-variant" data-speed="1.25">1.25x</button>
+                <button type="button" class="speed-btn px-2 py-1 text-xs rounded hover:bg-surface-container-high text-on-surface-variant" data-speed="1.5">1.5x</button>
+              </div>
+            </div>
+
+            <!-- Download Button -->
+            <a id="download-audio-link" href="#" download="synthesized_speech.mp3"
+               class="px-3 py-1.5 rounded-lg border border-outline-variant/40 hover:bg-surface-container-high text-on-surface text-xs font-medium flex items-center gap-1 transition-colors">
+              <span class="material-symbols-outlined text-xs">download</span>
+              <span>Download MP3</span>
+            </a>
+          </div>
+
+          <!-- Metadata Tags -->
+          <div id="audio-meta-strip" class="pt-2 border-t border-outline-variant/20 flex flex-wrap gap-1.5 text-[11px] text-on-surface-variant">
+            <span id="meta-voice" class="px-2 py-0.5 rounded bg-surface-container-low">Voice: -</span>
+            <span id="meta-chars" class="px-2 py-0.5 rounded bg-surface-container-low">0 chars</span>
+            <span id="meta-size" class="px-2 py-0.5 rounded bg-surface-container-low">0 KB</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Generation History Card -->
+      <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col gap-space-sm">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-primary text-xl">history</span>
+            <h2 class="font-title-sm text-title-sm font-semibold text-on-surface">Recent Generations</h2>
+          </div>
+          <span class="text-xs text-on-surface-variant font-mono" id="history-count">{{ generations|length }} clips</span>
+        </div>
+
+        <div id="history-list" class="flex flex-col gap-2 max-h-[460px] overflow-y-auto pr-1">
+          {% for gen in generations %}
+          <div class="history-item group rounded-lg p-2.5 bg-surface-container-low/60 hover:bg-surface-container-high/60 border border-outline-variant/20 transition-all flex flex-col gap-1.5"
+               data-id="{{ gen.id }}"
+               data-audio-url="{{ gen.audio_file.url }}"
+               data-text="{{ gen.text }}"
+               data-voice-name="{{ gen.voice_name }}"
+               data-provider="{{ gen.provider_used }}"
+               data-chars="{{ gen.character_count }}"
+               data-duration="{{ gen.duration_seconds }}"
+               data-size="{{ gen.file_size_bytes }}">
+            <div class="flex items-start justify-between gap-2">
+              <p class="text-xs font-medium text-on-surface line-clamp-1 flex-1">{{ gen.title }}</p>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" class="play-history-btn p-1 text-primary hover:bg-primary/10 rounded transition-colors" title="Play">
+                  <span class="material-symbols-outlined text-sm">play_arrow</span>
+                </button>
+                <a href="{{ gen.audio_file.url }}" download class="p-1 text-on-surface-variant hover:text-on-surface rounded transition-colors" title="Download">
+                  <span class="material-symbols-outlined text-sm">download</span>
+                </a>
+                <button type="button" class="delete-history-btn p-1 text-on-surface-variant hover:text-error rounded transition-colors" title="Delete">
+                  <span class="material-symbols-outlined text-sm">delete</span>
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-on-surface-variant">
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.2 rounded font-medium {% if gen.provider_used == 'elevenlabs' %}bg-primary/10 text-primary{% else %}bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300{% endif %}">
+                  {{ gen.provider_used|title }}
+                </span>
+                <span>{{ gen.voice_name }}</span>
+                <span>•</span>
+                <span>{{ gen.character_count }} chars</span>
+              </div>
+              <span>{{ gen.created_at|date:"M d, H:i" }}</span>
+            </div>
+          </div>
+          {% empty %}
+          <div id="history-empty" class="py-6 text-center text-xs text-on-surface-variant">
+            No audio generated yet. Synthesize text above to build your audio history.
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Save Preset Modal -->
+  <div id="preset-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+    <div class="bg-surface-container-lowest rounded-xl max-w-md w-full p-space-lg shadow-xl border border-outline-variant/30 flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-title-md text-title-md font-semibold text-on-surface">Save Voice Preset</h3>
+        <button type="button" id="close-preset-modal-btn" class="p-1 rounded-lg text-on-surface-variant hover:bg-surface-container-high">
+          <span class="material-symbols-outlined text-base">close</span>
+        </button>
+      </div>
+
+      <div class="flex flex-col gap-3">
+        <div>
+          <label for="preset-name-input" class="block text-xs font-medium text-on-surface mb-1">Preset Name</label>
+          <input type="text" id="preset-name-input" placeholder="e.g. Calm Storyteller, Tech Explainer"
+                 class="form-input w-full text-sm rounded-lg border-outline-variant/40 bg-surface-container-lowest text-on-surface p-2">
+        </div>
+
+        <div class="flex items-center gap-2">
+          <input type="checkbox" id="preset-is-default-chk" class="rounded border-outline-variant text-primary focus:ring-primary h-4 w-4">
+          <label for="preset-is-default-chk" class="text-xs text-on-surface cursor-pointer">Set as default configuration for this provider</label>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-outline-variant/20">
+        <button type="button" id="cancel-preset-modal-btn" class="px-3 py-1.5 text-xs rounded-lg border border-outline-variant/40 hover:bg-surface-container-high text-on-surface">Cancel</button>
+        <button type="button" id="confirm-save-preset-btn" class="px-4 py-1.5 text-xs rounded-lg bg-primary text-on-primary font-semibold hover:bg-primary/90 shadow-sm">Save Preset</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Pass Initial Voices Data into JS -->
+{{ eleven_voices|json_script:"initial-eleven-voices" }}
+{{ edge_voices|json_script:"initial-edge-voices" }}
+
+<script src="{% static 'tts_tools/js/tts_app.js' %}"></script>
+{% endblock %}
