@@ -133,6 +133,87 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Design System Color Tokens (RGB channel format for Tailwind alpha-value support) */
+@layer base {
+  :root {
+    color-scheme: light;
+    --surface: 248 249 255;
+    --surface-dim: 203 219 245;
+    --surface-bright: 248 249 255;
+    --surface-container-lowest: 255 255 255;
+    --surface-container-low: 239 244 255;
+    --surface-container: 229 238 255;
+    --surface-container-high: 220 233 255;
+    --surface-container-highest: 211 228 254;
+    --on-surface: 11 28 48;
+    --on-surface-variant: 67 70 85;
+    --inverse-surface: 33 49 69;
+    --inverse-on-surface: 234 241 255;
+    --outline: 115 118 134;
+    --outline-variant: 195 198 215;
+    --surface-tint: 0 83 219;
+    --primary: 0 74 198;
+    --on-primary: 255 255 255;
+    --primary-container: 37 99 235;
+    --on-primary-container: 238 239 255;
+    --inverse-primary: 180 197 255;
+    --secondary: 75 65 225;
+    --on-secondary: 255 255 255;
+    --secondary-container: 100 94 251;
+    --on-secondary-container: 255 251 255;
+    --tertiary: 148 55 0;
+    --on-tertiary: 255 255 255;
+    --tertiary-container: 188 72 0;
+    --on-tertiary-container: 255 237 230;
+    --error: 186 26 26;
+    --on-error: 255 255 255;
+    --error-container: 255 218 214;
+    --on-error-container: 147 0 10;
+    --background: 248 249 255;
+    --on-background: 11 28 48;
+    --surface-variant: 211 228 254;
+  }
+
+  html.dark {
+    color-scheme: dark;
+    --surface: 12 19 31;
+    --surface-dim: 9 14 23;
+    --surface-bright: 28 38 55;
+    --surface-container-lowest: 16 24 38;
+    --surface-container-low: 21 32 50;
+    --surface-container: 26 39 60;
+    --surface-container-high: 33 48 73;
+    --surface-container-highest: 41 58 86;
+    --on-surface: 230 237 250;
+    --on-surface-variant: 157 178 206;
+    --inverse-surface: 230 237 250;
+    --inverse-on-surface: 12 19 31;
+    --outline: 98 119 150;
+    --outline-variant: 38 54 79;
+    --surface-tint: 123 170 255;
+    --primary: 92 154 255;
+    --on-primary: 0 40 117;
+    --primary-container: 29 78 216;
+    --on-primary-container: 219 234 254;
+    --inverse-primary: 0 74 198;
+    --secondary: 156 150 255;
+    --on-secondary: 30 19 138;
+    --secondary-container: 60 53 182;
+    --on-secondary-container: 230 227 255;
+    --tertiary: 255 181 147;
+    --on-tertiary: 84 29 0;
+    --tertiary-container: 121 44 0;
+    --on-tertiary-container: 255 219 206;
+    --error: 255 180 171;
+    --on-error: 105 0 5;
+    --error-container: 147 0 10;
+    --on-error-container: 255 218 214;
+    --background: 12 19 31;
+    --on-background: 230 237 250;
+    --surface-variant: 41 58 86;
+  }
+}
+
 /* Custom project styling for my_toolkit Calm Utility Workspace */
 @layer base {
   html, body {
@@ -145,6 +226,15 @@
   main > :first-child {
     margin-top: 0 !important;
   }
+}
+
+/* Smooth transition when toggling themes interactively */
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, fill 200ms ease !important;
+  transition-delay: 0ms !important;
 }
 
 /* Scrollbar control */
@@ -185,6 +275,6 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid rgb(var(--primary));
   outline-offset: 2px;
 }

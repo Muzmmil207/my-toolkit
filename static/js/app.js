@@ -224,6 +224,33 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.classList.remove('overflow-hidden');
   };
 
+  const workspaceActions = [
+    {
+      name: 'Theme: Switch to Dark Mode',
+      description: 'Set workspace appearance to deep slate dark theme',
+      category: 'Appearance',
+      icon: 'dark_mode',
+      keywords: ['dark', 'mode', 'theme', 'black', 'night'],
+      action: () => (window.setToolkitTheme ? window.setToolkitTheme('dark') : null),
+    },
+    {
+      name: 'Theme: Switch to Light Mode',
+      description: 'Set workspace appearance to clean light theme',
+      category: 'Appearance',
+      icon: 'light_mode',
+      keywords: ['light', 'mode', 'theme', 'white', 'day'],
+      action: () => (window.setToolkitTheme ? window.setToolkitTheme('light') : null),
+    },
+    {
+      name: 'Theme: Follow System Preference',
+      description: 'Automatically match your operating system theme',
+      category: 'Appearance',
+      icon: 'desktop_windows',
+      keywords: ['system', 'mode', 'theme', 'auto', 'preference', 'os'],
+      action: () => (window.setToolkitTheme ? window.setToolkitTheme('system') : null),
+    },
+  ];
+
   const renderPaletteResults = (query) => {
     if (!paletteResults) return;
     const q = query.trim().toLowerCase();
@@ -235,22 +262,33 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    currentMatches = registeredTools.filter((t) => {
+    const matchedTools = registeredTools.filter((t) => {
       if (!q) return true;
       return (
         t.name.toLowerCase().includes(q) ||
         t.description.toLowerCase().includes(q) ||
         t.category.toLowerCase().includes(q) ||
-        t.keywords.some((kw) => kw.toLowerCase().includes(q))
+        (t.keywords && t.keywords.some((kw) => kw.toLowerCase().includes(q)))
       );
     });
 
+    const matchedActions = workspaceActions.filter((a) => {
+      if (!q) return true;
+      return (
+        a.name.toLowerCase().includes(q) ||
+        a.description.toLowerCase().includes(q) ||
+        a.category.toLowerCase().includes(q) ||
+        (a.keywords && a.keywords.some((kw) => kw.toLowerCase().includes(q)))
+      );
+    });
+
+    currentMatches = [...matchedTools, ...matchedActions];
     selectedIndex = 0;
 
     if (currentMatches.length === 0) {
       paletteResults.innerHTML = `
         <div class="p-space-lg text-center text-outline font-body-sm">
-          ${q ? 'No tools found matching "' + escapeHtml(q) + '"' : 'No tools registered in this workspace yet.'}
+          ${q ? 'No items found matching "' + escapeHtml(q) + '"' : 'No tools or actions registered yet.'}
         </div>`;
       return;
     }
@@ -258,24 +296,24 @@ document.addEventListener('DOMContentLoaded', () => {
     paletteResults.innerHTML = `
       <div class="space-y-1">
         <div class="flex items-center justify-between px-space-md py-1">
-          <span class="font-label-sm text-label-sm font-semibold tracking-wider uppercase text-on-surface-variant">Tools</span>
+          <span class="font-label-sm text-label-sm font-semibold tracking-wider uppercase text-on-surface-variant">Results</span>
           <span class="font-code-sm text-code-sm text-outline">${currentMatches.length} match${currentMatches.length === 1 ? '' : 'es'}</span>
         </div>
         ${currentMatches
-          .map((tool, idx) => `
+          .map((item, idx) => `
           <div class="palette-row group flex items-start justify-between p-space-md rounded-lg cursor-pointer transition-all ${
             idx === selectedIndex ? 'bg-surface-container-high' : 'hover:bg-surface-container'
-          }" data-index="${idx}" data-url="${tool.url}">
+          }" data-index="${idx}">
             <div class="flex items-start gap-space-md min-w-0 pr-space-sm">
               <div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center shrink-0 text-primary mt-0.5">
-                <span class="material-symbols-outlined text-lg">build</span>
+                <span class="material-symbols-outlined text-lg">${item.icon || 'build'}</span>
               </div>
               <div class="flex flex-col min-w-0">
                 <div class="flex items-center gap-space-sm leading-tight">
-                  <span class="font-label-md text-label-md font-semibold text-on-surface truncate">${escapeHtml(tool.name)}</span>
-                  <span class="font-code-sm text-code-sm px-1.5 py-0.2 rounded bg-surface-container-lowest text-outline border border-outline-variant/40">${escapeHtml(tool.category)}</span>
+                  <span class="font-label-md text-label-md font-semibold text-on-surface truncate">${escapeHtml(item.name)}</span>
+                  <span class="font-code-sm text-code-sm px-1.5 py-0.2 rounded bg-surface-container-lowest text-outline border border-outline-variant/40">${escapeHtml(item.category)}</span>
                 </div>
-                <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 truncate">${escapeHtml(tool.description)}</p>
+                <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 truncate">${escapeHtml(item.description)}</p>
               </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0 self-center text-outline">
@@ -296,6 +334,17 @@ document.addEventListener('DOMContentLoaded', () => {
         row.classList.remove('bg-surface-container-high');
       }
     });
+  };
+
+  const executeSelection = (idx) => {
+    const item = currentMatches[idx];
+    if (!item) return;
+    if (item.action) {
+      item.action();
+      closePalette();
+    } else if (item.url) {
+      window.location.href = item.url;
+    }
   };
 
   // Palette Input Listeners
@@ -319,9 +368,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        if (currentMatches[selectedIndex]) {
-          window.location.href = currentMatches[selectedIndex].url;
-        }
+        executeSelection(selectedIndex);
       } else if (e.key === 'Escape') {
         e.preventDefault();
         closePalette();
@@ -343,8 +390,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (paletteResults) {
     paletteResults.addEventListener('click', (e) => {
       const row = e.target.closest('.palette-row');
-      if (row && row.getAttribute('data-url')) {
-        window.location.href = row.getAttribute('data-url');
+      if (row) {
+        const idx = parseInt(row.getAttribute('data-index'), 10);
+        executeSelection(idx);
       }
     });
   }

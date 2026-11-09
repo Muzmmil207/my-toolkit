@@ -7,8 +7,118 @@
   <meta name="shell-type" content="web_dashboard">
   <title>{% block title %}my_toolkit{% endblock %} — Local Workspace</title>
 
+  <!-- Theme Controller (Synchronous anti-FOUC + Global Theme API) -->
+  <script>
+    (function () {
+      var THEME_KEY = 'my_toolkit_theme';
+
+      function getStoredTheme() {
+        try {
+          return localStorage.getItem(THEME_KEY) || 'system';
+        } catch (e) {
+          return 'system';
+        }
+      }
+
+      function getSystemPrefersDark() {
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      }
+
+      function updateThemeUI(theme) {
+        var toggleBtn = document.getElementById('theme-toggle-btn');
+        var toggleIcon = document.getElementById('theme-toggle-icon');
+        if (!toggleBtn || !toggleIcon) return;
+
+        var prefersDark = getSystemPrefersDark();
+        if (theme === 'dark') {
+          toggleIcon.textContent = 'dark_mode';
+          toggleBtn.setAttribute('title', 'Theme: Dark (click to switch to Light)');
+          toggleBtn.setAttribute('aria-label', 'Theme: Dark');
+        } else if (theme === 'light') {
+          toggleIcon.textContent = 'light_mode';
+          toggleBtn.setAttribute('title', 'Theme: Light (click to switch to System)');
+          toggleBtn.setAttribute('aria-label', 'Theme: Light');
+        } else {
+          toggleIcon.textContent = 'desktop_windows';
+          toggleBtn.setAttribute(
+            'title',
+            'Theme: System (' + (prefersDark ? 'Dark' : 'Light') + ') (click to switch to ' + (prefersDark ? 'Light' : 'Dark') + ')'
+          );
+          toggleBtn.setAttribute('aria-label', 'Theme: System');
+        }
+      }
+
+      function applyTheme(theme, animate) {
+        if (animate) {
+          document.documentElement.classList.add('theme-transition');
+        }
+
+        var isDark = theme === 'dark' || (theme === 'system' && getSystemPrefersDark());
+        if (isDark) {
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+        }
+
+        updateThemeUI(theme);
+
+        if (animate) {
+          setTimeout(function () {
+            document.documentElement.classList.remove('theme-transition');
+          }, 250);
+        }
+      }
+
+      window.getToolkitTheme = getStoredTheme;
+
+      window.setToolkitTheme = function (theme) {
+        try {
+          localStorage.setItem(THEME_KEY, theme);
+        } catch (e) {}
+        applyTheme(theme, true);
+      };
+
+      window.cycleToolkitTheme = function () {
+        var current = getStoredTheme();
+        var prefersDark = getSystemPrefersDark();
+        if (current === 'system') {
+          // If in system, toggle directly to the opposite visual theme
+          window.setToolkitTheme(prefersDark ? 'light' : 'dark');
+        } else if (current === 'dark') {
+          // From dark, switch to light
+          window.setToolkitTheme('light');
+        } else {
+          // From light, return to system
+          window.setToolkitTheme('system');
+        }
+      };
+
+      // Apply initial theme immediately to prevent FOUC
+      var initialTheme = getStoredTheme();
+      var prefersDark = getSystemPrefersDark();
+      if (initialTheme === 'dark' || (initialTheme === 'system' && prefersDark)) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+
+      // Sync button UI once DOM is loaded
+      document.addEventListener('DOMContentLoaded', function () {
+        updateThemeUI(getStoredTheme());
+
+        if (window.matchMedia) {
+          window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
+            if (getStoredTheme() === 'system') {
+              applyTheme('system', true);
+            }
+          });
+        }
+      });
+    })();
+  </script>
+
   <!-- Application Styles (Tailwind CSS, Offline Fonts, and Custom Utilities) -->
-  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=2">
 
   {% block head_extra %}{% endblock %}
 </head>
@@ -151,6 +261,18 @@
 
       <!-- Quick Action Badges -->
       <div class="flex items-center gap-1">
+        <!-- Theme Mode Toggle (System -> Light -> Dark) -->
+        <button
+          id="theme-toggle-btn"
+          type="button"
+          onclick="cycleToolkitTheme()"
+          class="w-8 h-8 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors focus:outline-none cursor-pointer"
+          aria-label="Toggle theme appearance"
+          title="Theme: System (click to cycle)"
+        >
+          <span id="theme-toggle-icon" class="material-symbols-outlined text-lg pointer-events-none select-none">desktop_windows</span>
+        </button>
+
         <a href="{% url 'saved_results' %}" class="w-8 h-8 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" title="Saved Results">
           <span class="material-symbols-outlined text-lg">history</span>
         </a>
@@ -178,7 +300,7 @@
   <script id="toolkit-tools-data" type="application/json">{{ tools_json|safe }}</script>
 
   <!-- Project JavaScript -->
-  <script src="{% static 'js/app.js' %}"></script>
+  <script src="{% static 'js/app.js' %}?v=2"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
