@@ -269,6 +269,11 @@ html.theme-transition *::after {
   font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
 }
 
+/* Icon display must not override Tailwind's hidden utility */
+.material-symbols-outlined.hidden {
+  display: none;
+}
+
 /* Accessible focus ring styles */
 a:focus-visible,
 button:focus-visible,
