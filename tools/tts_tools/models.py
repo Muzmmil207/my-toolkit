@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 from django.db import models
 from django.utils import timezone
@@ -101,6 +102,11 @@ class TTSVoicePreset(models.Model):
             # Clear is_default from any existing presets for the same provider
             TTSVoicePreset.objects.filter(provider=self.provider, is_default=True).exclude(pk=self.pk).update(is_default=False)
         super().save(*args, **kwargs)
+
+    @property
+    def settings_json_text(self) -> str:
+        """Valid JSON for embedding in an HTML data attribute (Python repr is not JSON)."""
+        return json.dumps(self.settings_json or {})
 
     def to_dict(self) -> dict:
         return {

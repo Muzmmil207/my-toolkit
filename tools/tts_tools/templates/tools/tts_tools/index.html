@@ -109,7 +109,7 @@
                         data-voice-id="{{ preset.voice_id }}"
                         data-voice-name="{{ preset.voice_name }}"
                         data-model-id="{{ preset.model_id }}"
-                        data-settings='{{ preset.settings_json|safe }}'
+                        data-settings="{{ preset.settings_json_text }}"
                         {% if preset.is_default %}selected{% endif %}>
                   {{ preset.name }}{% if preset.is_default %} (Default){% endif %}
                 </option>

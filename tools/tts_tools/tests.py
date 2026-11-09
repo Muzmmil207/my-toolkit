@@ -1,7 +1,9 @@
 import datetime
+import html
 import io
 import json
 import os
+import re
 import urllib.error
 from unittest.mock import MagicMock, patch
 
@@ -162,6 +164,32 @@ class TestTTSViews(TestCase):
         self.assertContains(resp, "ElevenLabs (AI Cloud)")
         self.assertContains(resp, "Microsoft Edge (Free Neural)")
 
+    def test_preset_settings_embedded_as_valid_json(self):
+        TTSVoicePreset.objects.create(
+            name="Rate Preset", provider="edge_tts", voice_id="en-US-GuyNeural",
+            voice_name="Guy", settings_json={"rate": "+30%", "pitch": "+0Hz"},
+        )
+        body = self.client.get("/tools/text_to_speech/").content.decode("utf-8")
+        settings_attr = re.search(r'data-settings="([^"]*)"', body).group(1)
+        self.assertEqual(json.loads(html.unescape(settings_attr)), {"rate": "+30%", "pitch": "+0Hz"})
+
+    def test_generate_rejects_unknown_provider(self):
+        resp = self.client.post(
+            "/tools/text_to_speech/api/generate/",
+            data=json.dumps({"text": "hello", "provider": "bogus"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(TTSGeneration.objects.exists())
+
+    def test_generate_rejects_non_dict_json(self):
+        resp = self.client.post(
+            "/tools/text_to_speech/api/generate/",
+            data="[]",
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 400)
+
     def test_list_voices_edge(self):
         resp = self.client.get("/tools/text_to_speech/api/voices/?provider=edge_tts")
         self.assertEqual(resp.status_code, 200)
@@ -193,6 +221,14 @@ class TestTTSViews(TestCase):
 
         gen_id = data["generation"]["id"]
         self.assertTrue(TTSGeneration.objects.filter(pk=gen_id).exists())
+
+    def test_preset_rejects_non_dict_json(self):
+        resp = self.client.post(
+            "/tools/text_to_speech/api/presets/",
+            data="[]",
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 400)
 
     def test_manage_preset_and_delete(self):
         payload = {

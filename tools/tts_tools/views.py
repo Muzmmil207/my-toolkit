@@ -54,6 +54,11 @@ def generate_speech(request: HttpRequest) -> JsonResponse:
         except json.JSONDecodeError:
             return JsonResponse({"status": "error", "message": "Invalid JSON payload."}, status=400)
 
+        if not isinstance(body, dict):
+            return JsonResponse({"status": "error", "message": "Invalid JSON payload."}, status=400)
+        if not isinstance(body.get("text", ""), str):
+            return JsonResponse({"status": "error", "message": "Text must be a string."}, status=400)
+
         text = body.get("text", "").strip()
         provider = body.get("provider", "elevenlabs")
         voice_id = body.get("voice_id", "")
@@ -91,6 +96,11 @@ def generate_speech(request: HttpRequest) -> JsonResponse:
                 "pitch": form.cleaned_data.get("pitch", "+0Hz"),
                 "volume": form.cleaned_data.get("volume", "+0%"),
             }
+
+    if provider not in ("elevenlabs", "edge_tts"):
+        return JsonResponse({"status": "error", "message": "Unsupported provider."}, status=400)
+    if not isinstance(settings_dict, dict):
+        return JsonResponse({"status": "error", "message": "Settings must be an object."}, status=400)
 
     if not text:
         return JsonResponse({"status": "error", "message": "Text cannot be empty."}, status=400)
@@ -147,6 +157,11 @@ def manage_preset(request: HttpRequest) -> JsonResponse:
     except json.JSONDecodeError:
         return JsonResponse({"status": "error", "message": "Invalid JSON."}, status=400)
 
+    if not isinstance(data, dict):
+        return JsonResponse({"status": "error", "message": "Invalid JSON."}, status=400)
+    if not all(isinstance(data.get(k, ""), str) for k in ("name", "voice_id", "voice_name", "model_id")):
+        return JsonResponse({"status": "error", "message": "Invalid field types."}, status=400)
+
     preset_id = data.get("id")
     name = data.get("name", "").strip()
     provider = data.get("provider", "elevenlabs")
@@ -156,6 +171,10 @@ def manage_preset(request: HttpRequest) -> JsonResponse:
     settings_json = data.get("settings", {})
     is_default = bool(data.get("is_default", False))
 
+    if provider not in ("elevenlabs", "edge_tts"):
+        return JsonResponse({"status": "error", "message": "Unsupported provider."}, status=400)
+    if not isinstance(settings_json, dict):
+        return JsonResponse({"status": "error", "message": "Settings must be an object."}, status=400)
     if not name:
         return JsonResponse({"status": "error", "message": "Preset name is required."}, status=400)
     if not voice_id:
