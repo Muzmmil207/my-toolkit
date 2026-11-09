@@ -88,6 +88,12 @@
   const metaChars = document.getElementById("meta-chars");
   const metaSize = document.getElementById("meta-size");
 
+  // Player Text Elements
+  const playerTextDetails = document.getElementById("player-text-details");
+  const playerFullText = document.getElementById("player-full-text");
+  const copyPlayerTextBtn = document.getElementById("copy-player-text-btn");
+  const loadPlayerTextBtn = document.getElementById("load-player-text-btn");
+
   // History & Presets
   const historyList = document.getElementById("history-list");
   const historyEmpty = document.getElementById("history-empty");
@@ -134,6 +140,45 @@
     const sizes = ["B", "KB", "MB"];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return (bytes / Math.pow(k, i)).toFixed(1) + " " + sizes[i];
+  }
+
+  // Copy verbatim text to clipboard
+  async function copyTextToClipboard(text) {
+    if (!text) {
+      showToast("No text to copy.", true);
+      return;
+    }
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const tempTextarea = document.createElement("textarea");
+        tempTextarea.value = text;
+        tempTextarea.style.position = "fixed";
+        tempTextarea.style.opacity = "0";
+        document.body.appendChild(tempTextarea);
+        tempTextarea.focus();
+        tempTextarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(tempTextarea);
+      }
+      showToast("Copied unformatted text to clipboard!");
+    } catch (err) {
+      showToast("Failed to copy text: " + err.message, true);
+    }
+  }
+
+  // Load verbatim text into the editor
+  function loadTextIntoEditor(text) {
+    if (text === undefined || text === null) {
+      showToast("No text found to load.", true);
+      return;
+    }
+    textInput.value = text;
+    updateCharCount();
+    textInput.scrollIntoView({ behavior: "smooth", block: "center" });
+    textInput.focus();
+    showToast("Loaded text into editor!");
   }
 
   // Populate Voice Dropdown
@@ -539,6 +584,10 @@
     metaChars.textContent = `${(gen.character_count || 0).toLocaleString()} chars`;
     metaSize.textContent = formatBytes(gen.file_size_bytes);
 
+    if (playerFullText) {
+      playerFullText.textContent = gen.text || "";
+    }
+
     audioElement.load();
     if (autoPlay) {
       audioElement
@@ -548,6 +597,19 @@
         })
         .catch(() => {});
     }
+  }
+
+  // Player Text Action Buttons
+  if (copyPlayerTextBtn) {
+    copyPlayerTextBtn.addEventListener("click", () => {
+      copyTextToClipboard(playerFullText ? playerFullText.textContent : "");
+    });
+  }
+
+  if (loadPlayerTextBtn) {
+    loadPlayerTextBtn.addEventListener("click", () => {
+      loadTextIntoEditor(playerFullText ? playerFullText.textContent : "");
+    });
   }
 
   // Play / Pause Toggle
@@ -602,7 +664,6 @@
       "history-item group rounded-lg p-2.5 bg-surface-container-low/60 hover:bg-surface-container-high/60 border border-outline-variant/20 transition-all flex flex-col gap-1.5";
     item.dataset.id = gen.id;
     item.dataset.audioUrl = gen.audio_url;
-    item.dataset.text = gen.text;
     item.dataset.voiceName = gen.voice_name;
     item.dataset.provider = gen.provider_used;
     item.dataset.chars = gen.character_count;
@@ -614,33 +675,63 @@
         ? "bg-primary/10 text-primary"
         : "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300";
 
-    item.innerHTML = `
-      <div class="flex items-start justify-between gap-2">
-        <p class="text-xs font-medium text-on-surface line-clamp-1 flex-1">${gen.title || "Untitled Audio"}</p>
-        <div class="flex items-center gap-1 shrink-0">
-          <button type="button" class="play-history-btn p-1 text-primary hover:bg-primary/10 rounded transition-colors" title="Play">
-            <span class="material-symbols-outlined text-sm">play_arrow</span>
-          </button>
-          <a href="${gen.audio_url}" download class="p-1 text-on-surface-variant hover:text-on-surface rounded transition-colors" title="Download">
-            <span class="material-symbols-outlined text-sm">download</span>
-          </a>
-          <button type="button" class="delete-history-btn p-1 text-on-surface-variant hover:text-error rounded transition-colors" title="Delete">
-            <span class="material-symbols-outlined text-sm">delete</span>
-          </button>
-        </div>
-      </div>
-      <div class="flex items-center justify-between text-[11px] text-on-surface-variant">
-        <div class="flex items-center gap-1.5">
-          <span class="px-1.5 py-0.2 rounded font-medium ${badgeClass}">
-            ${gen.provider_used === "elevenlabs" ? "ElevenLabs" : "Edge-TTS"}
-          </span>
-          <span>${gen.voice_name}</span>
-          <span>•</span>
-          <span>${gen.character_count} chars</span>
-        </div>
-        <span>Just now</span>
+    // Raw unformatted verbatim text stored safely in hidden textarea
+    const rawTextarea = document.createElement("textarea");
+    rawTextarea.className = "raw-text-content hidden";
+    rawTextarea.value = gen.text || "";
+    item.appendChild(rawTextarea);
+
+    const header = document.createElement("div");
+    header.className = "flex items-start justify-between gap-2";
+    header.innerHTML = `
+      <p class="text-xs font-medium text-on-surface line-clamp-1 flex-1">${gen.title || "Untitled Audio"}</p>
+      <div class="flex items-center gap-1 shrink-0">
+        <button type="button" class="play-history-btn p-1 text-primary hover:bg-primary/10 rounded transition-colors" title="Play">
+          <span class="material-symbols-outlined text-sm">play_arrow</span>
+        </button>
+        <button type="button" class="copy-history-btn p-1 text-on-surface-variant hover:text-on-surface rounded transition-colors" title="Copy Text">
+          <span class="material-symbols-outlined text-sm">content_copy</span>
+        </button>
+        <button type="button" class="load-history-btn p-1 text-on-surface-variant hover:text-primary rounded transition-colors" title="Load into Editor">
+          <span class="material-symbols-outlined text-sm">edit_note</span>
+        </button>
+        <a href="${gen.audio_url}" download class="p-1 text-on-surface-variant hover:text-on-surface rounded transition-colors" title="Download">
+          <span class="material-symbols-outlined text-sm">download</span>
+        </a>
+        <button type="button" class="delete-history-btn p-1 text-on-surface-variant hover:text-error rounded transition-colors" title="Delete">
+          <span class="material-symbols-outlined text-sm">delete</span>
+        </button>
       </div>
     `;
+    item.appendChild(header);
+
+    // Expandable Raw Text Preview
+    const details = document.createElement("details");
+    details.className = "text-preview-details group/text text-[11px]";
+    details.innerHTML = `
+      <summary class="cursor-pointer text-on-surface-variant hover:text-on-surface flex items-center gap-1 select-none font-medium">
+        <span class="material-symbols-outlined text-xs transition-transform group-open/text:rotate-90">chevron_right</span>
+        <span>Full Text</span>
+      </summary>
+      <div class="history-preview-box mt-1 p-2 rounded bg-surface-container-lowest border border-outline-variant/20 whitespace-pre-wrap font-sans text-on-surface select-text max-h-36 overflow-y-auto leading-relaxed"></div>
+    `;
+    details.querySelector(".history-preview-box").textContent = gen.text || "";
+    item.appendChild(details);
+
+    const footer = document.createElement("div");
+    footer.className = "flex items-center justify-between text-[11px] text-on-surface-variant pt-0.5 border-t border-outline-variant/10";
+    footer.innerHTML = `
+      <div class="flex items-center gap-1.5">
+        <span class="px-1.5 py-0.2 rounded font-medium ${badgeClass}">
+          ${gen.provider_used === "elevenlabs" ? "ElevenLabs" : "Edge-TTS"}
+        </span>
+        <span>${gen.voice_name}</span>
+        <span>•</span>
+        <span>${gen.character_count} chars</span>
+      </div>
+      <span>Just now</span>
+    `;
+    item.appendChild(footer);
 
     historyList.prepend(item);
     updateHistoryCount();
@@ -651,18 +742,37 @@
     if (historyCount) historyCount.textContent = `${items.length} clips`;
   }
 
-  // History delegated events (play and delete)
+  // History delegated events (play, copy, load, delete)
   historyList.addEventListener("click", async (e) => {
     const playBtn = e.target.closest(".play-history-btn");
+    const copyBtn = e.target.closest(".copy-history-btn");
+    const loadBtn = e.target.closest(".load-history-btn");
     const deleteBtn = e.target.closest(".delete-history-btn");
     const item = e.target.closest(".history-item");
 
+    if (copyBtn && item) {
+      const rawTextEl = item.querySelector(".raw-text-content");
+      const rawText = rawTextEl ? rawTextEl.value : "";
+      copyTextToClipboard(rawText);
+      return;
+    }
+
+    if (loadBtn && item) {
+      const rawTextEl = item.querySelector(".raw-text-content");
+      const rawText = rawTextEl ? rawTextEl.value : "";
+      loadTextIntoEditor(rawText);
+      return;
+    }
+
     if (playBtn && item) {
+      const rawTextEl = item.querySelector(".raw-text-content");
+      const rawText = rawTextEl ? rawTextEl.value : "";
       const genData = {
         title: item.querySelector("p") ? item.querySelector("p").textContent : "Clip",
         audio_url: item.dataset.audioUrl,
         provider_used: item.dataset.provider,
         voice_name: item.dataset.voiceName,
+        text: rawText,
         character_count: parseInt(item.dataset.chars || "0", 10),
         file_size_bytes: parseInt(item.dataset.size || "0", 10),
       };

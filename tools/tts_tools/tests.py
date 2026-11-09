@@ -152,6 +152,20 @@ class TestTTSService(TestCase):
         self.assertTrue(meta["fallback_occurred"])
         self.assertTrue(mock_edge_synth.called)
 
+    @patch("tools.tts_tools.edge_client.synthesize_speech")
+    def test_unformatted_raw_text_preserved_verbatim(self, mock_edge_synth):
+        mock_edge_synth.return_value = b"\xff\xfb\x90\x00" * 20
+        raw_text = "  \n\nLine 1: 'Hello \"World\"'!\n\tLine 2: Tabbed text.\nLine 3: Trailing spaces.   \n"
+
+        generation, _ = tts_service.synthesize_and_save(
+            text=raw_text,
+            provider="edge_tts",
+        )
+
+        # Ensure exact unformatted text is saved without strip or modification
+        self.assertEqual(generation.text, raw_text)
+        self.assertEqual(generation.character_count, len(raw_text))
+
 
 class TestTTSViews(TestCase):
     def setUp(self):
@@ -221,6 +235,51 @@ class TestTTSViews(TestCase):
 
         gen_id = data["generation"]["id"]
         self.assertTrue(TTSGeneration.objects.filter(pk=gen_id).exists())
+
+    @patch("tools.tts_tools.edge_client.synthesize_speech")
+    def test_generate_speech_preserves_unformatted_text_verbatim(self, mock_edge_synth):
+        mock_edge_synth.return_value = b"\xff\xfb\x90\x00" * 25
+        raw_text = "  Paragraph 1\n\n\tIndented line with 'quotes' & special <characters>.\nTrailing text.  "
+
+        payload = {
+            "text": raw_text,
+            "provider": "edge_tts",
+            "voice_id": "en-US-JennyNeural",
+            "voice_name": "Jenny",
+            "settings": {"rate": "+0%", "pitch": "+0Hz"},
+        }
+        resp = self.client.post(
+            "/tools/text_to_speech/api/generate/",
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["generation"]["text"], raw_text)
+
+        saved = TTSGeneration.objects.get(pk=data["generation"]["id"])
+        self.assertEqual(saved.text, raw_text)
+
+    def test_index_renders_raw_text_holder_and_buttons(self):
+        gen = TTSGeneration.objects.create(
+            title="Clip with raw text",
+            text="Raw verbatim content\nLine 2",
+            character_count=28,
+            provider_used="edge_tts",
+            voice_id="en-US-JennyNeural",
+            voice_name="Jenny",
+        )
+        gen.audio_file.save("test_view.mp3", ContentFile(b"fake audio bytes"), save=True)
+        try:
+            resp = self.client.get("/tools/text_to_speech/")
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, "raw-text-content")
+            self.assertContains(resp, "copy-history-btn")
+            self.assertContains(resp, "load-history-btn")
+            self.assertContains(resp, "Raw verbatim content\nLine 2")
+        finally:
+            if gen.audio_file and os.path.exists(gen.audio_file.path):
+                os.remove(gen.audio_file.path)
 
     def test_preset_rejects_non_dict_json(self):
         resp = self.client.post(

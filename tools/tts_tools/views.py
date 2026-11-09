@@ -59,7 +59,10 @@ def generate_speech(request: HttpRequest) -> JsonResponse:
         if not isinstance(body.get("text", ""), str):
             return JsonResponse({"status": "error", "message": "Text must be a string."}, status=400)
 
-        text = body.get("text", "").strip()
+        text = body.get("text", "")
+        if not text or not text.strip():
+            return JsonResponse({"status": "error", "message": "Text cannot be empty."}, status=400)
+
         provider = body.get("provider", "elevenlabs")
         voice_id = body.get("voice_id", "")
         voice_name = body.get("voice_name", "")

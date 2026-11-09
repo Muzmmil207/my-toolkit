@@ -62,9 +62,9 @@ class TTSGenerateForm(forms.Form):
 
         if text_file:
             try:
-                # Read text file content safely
-                content = text_file.read().decode("utf-8", errors="replace").strip()
-                if content:
+                # Read text file content safely without stripping
+                content = text_file.read().decode("utf-8", errors="replace")
+                if content and content.strip():
                     cleaned_data["text"] = content
                     text = content
             except Exception as exc:

@@ -188,14 +188,16 @@ def synthesize_and_save(
 ) -> tuple[TTSGeneration, dict[str, Any]]:
     """
     Synthesize text to speech using ElevenLabs (with multi-key failover) or Edge-TTS.
+    Preserves exact unformatted raw text in the database record.
     Returns (TTSGeneration record, metadata_dict).
     """
-    text = text.strip()
-    if not text:
+    original_text = text
+    cleaned_for_synth = text.strip() if text else ""
+    if not cleaned_for_synth:
         raise ValueError("Cannot synthesize empty text.")
 
-    total_chars = len(text)
-    chunks = split_text_into_chunks(text)
+    total_chars = len(original_text)
+    chunks = split_text_into_chunks(cleaned_for_synth)
     audio_chunks: list[bytes] = []
     keys_used_set: set[str] = set()
     fallback_occurred = False
@@ -296,8 +298,8 @@ def synthesize_and_save(
     approx_duration = round(file_size / 16000.0, 2)
 
     # Save to model
-    display_title = text[:60].strip()
-    if len(text) > 60:
+    display_title = original_text[:60].strip()
+    if len(original_text) > 60:
         display_title += "..."
 
     resolved_voice_name = voice_name or (voice_id or ("Jenny" if provider_used == "edge_tts" else "Rachel"))
@@ -305,7 +307,7 @@ def synthesize_and_save(
 
     generation = TTSGeneration(
         title=display_title,
-        text=text,
+        text=original_text,
         character_count=total_chars,
         provider_requested=provider,
         provider_used=provider_used,
