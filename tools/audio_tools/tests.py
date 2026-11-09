@@ -14,6 +14,7 @@ from tools.audio_tools.srt_utils import (
     seconds_to_timecode,
     timecode_to_seconds,
 )
+from tools.audio_tools.views import MAX_UPLOAD_BYTES
 
 SAMPLE_SRT_CONTENT = """1
 00:00:01,000 --> 00:00:04,500
@@ -55,6 +56,8 @@ class SrtUtilsTests(TestCase):
         self.assertAlmostEqual(timecode_to_seconds("00:00:00,000"), 0.0)
         self.assertAlmostEqual(timecode_to_seconds("00:01:23,456"), 83.456)
         self.assertAlmostEqual(timecode_to_seconds("01:00:00.500"), 3600.5)
+        # WebVTT allows omitting the hours component
+        self.assertAlmostEqual(timecode_to_seconds("01:23.456"), 83.456)
 
     def test_timecode_to_seconds_invalid(self):
         with self.assertRaises(ValueError):
@@ -64,6 +67,9 @@ class SrtUtilsTests(TestCase):
         self.assertEqual(seconds_to_timecode(0), "00:00:00,000")
         self.assertEqual(seconds_to_timecode(83.456), "00:01:23,456")
         self.assertEqual(seconds_to_timecode(3661.125), "01:01:01,125")
+        # Rounding up must carry into the next minute/hour, not clamp at 999ms
+        self.assertEqual(seconds_to_timecode(59.9996), "00:01:00,000")
+        self.assertEqual(seconds_to_timecode(3599.9999), "01:00:00,000")
 
     def test_parse_srt_valid(self):
         cues = parse_srt(SAMPLE_SRT_CONTENT)
@@ -74,6 +80,14 @@ class SrtUtilsTests(TestCase):
         self.assertEqual(cues[0]["text"], "Hello, welcome to this pronunciation practice lesson.")
         # HTML tag stripped:
         self.assertEqual(cues[1]["text"], "Shadowing helps you master English rhythm and intonation.")
+
+    def test_parse_webvtt_without_hours(self):
+        vtt = "WEBVTT\n\n00:01.000 --> 00:02.500\nHello there.\n"
+        cues = parse_srt(vtt)
+        self.assertEqual(len(cues), 1)
+        self.assertAlmostEqual(cues[0]["start"], 1.0)
+        self.assertAlmostEqual(cues[0]["end"], 2.5)
+        self.assertEqual(cues[0]["text"], "Hello there.")
 
     def test_parse_srt_empty_or_malformed(self):
         self.assertEqual(parse_srt(""), [])
@@ -141,6 +155,22 @@ class FormValidationTests(TestCase):
         )
         self.assertFalse(form.is_valid())
         self.assertIn("audio_file", form.errors)
+
+    def test_webvtt_file_is_accepted(self):
+        audio = SimpleUploadedFile("speech.wav", b"riff-wav-data", content_type="audio/wav")
+        vtt = SimpleUploadedFile(
+            "dialogue.vtt",
+            b"WEBVTT\n\n00:01.000 --> 00:02.500\nHello there.\n",
+            content_type="text/vtt",
+        )
+        form = SaveLessonForm(
+            data={"title": "VTT Lesson"},
+            files={"audio_file": audio, "srt_file": vtt},
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        instance = form.save()
+        self.assertEqual(instance.cue_count, 1)
+        instance.delete()
 
     def test_invalid_srt_content(self):
         audio = SimpleUploadedFile("speech.wav", b"riff-wav-data", content_type="audio/wav")
@@ -220,7 +250,38 @@ class ViewsTests(TestCase):
         # 4. Verify gone
         self.assertFalse(SavedLesson.objects.filter(id=lesson_id).exists())
 
+    def test_oversized_upload_rejected(self):
+        save_url = reverse("pronunciation_player:save_lesson")
+        response = self.client.post(
+            save_url,
+            {},
+            CONTENT_LENGTH=str(MAX_UPLOAD_BYTES + 1),
+            headers={"x-requested-with": "XMLHttpRequest"},
+        )
+        self.assertEqual(response.status_code, 413)
+        self.assertFalse(response.json()["success"])
+
+    def test_load_lesson_returns_utf8_srt_content(self):
+        srt = SimpleUploadedFile(
+            "unicode.srt",
+            "1\n00:00:01,000 --> 00:00:02,000\nCaf\u00e9 \u2014 na\u00efve r\u00e9sum\u00e9\n".encode("utf-8"),
+            content_type="text/plain",
+        )
+        lesson = SavedLesson.objects.create(
+            title="Unicode Lesson",
+            audio_file=SimpleUploadedFile("unicode.mp3", b"audio", content_type="audio/mpeg"),
+            srt_file=srt,
+        )
+        try:
+            load_url = reverse("pronunciation_player:load_lesson", args=[lesson.id])
+            response = self.client.get(f"{load_url}?content=1")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("Caf\u00e9 \u2014 na\u00efve r\u00e9sum\u00e9", response.json()["lesson"]["srt_content"])
+        finally:
+            lesson.delete()
+
     def test_load_nonexistent_lesson_404(self):
         load_url = reverse("pronunciation_player:load_lesson", args=[99999])
         response = self.client.get(load_url)
         self.assertEqual(response.status_code, 404)
+        self.assertFalse(response.json()["success"])

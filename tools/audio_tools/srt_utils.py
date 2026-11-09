@@ -10,16 +10,16 @@ class SubtitleCue(TypedDict):
 
 
 TIMESTAMP_PATTERN = re.compile(
-    r"(?P<hours>\d{2}):(?P<mins>\d{2}):(?P<secs>\d{2})[,\.](?P<millis>\d{3})"
+    r"(?:(?P<hours>\d{1,3}):)?(?P<mins>\d{2}):(?P<secs>\d{2})[,\.](?P<millis>\d{3})"
 )
 
 
 def timecode_to_seconds(tc: str) -> float:
-    """Converts HH:MM:SS,mmm or HH:MM:SS.mmm to seconds as float."""
+    """Converts HH:MM:SS,mmm, MM:SS,mmm, or the dot variants to seconds."""
     match = TIMESTAMP_PATTERN.search(tc.strip())
     if not match:
         raise ValueError(f"Invalid timecode format: {tc}")
-    hours = int(match.group("hours"))
+    hours = int(match.group("hours") or 0)
     mins = int(match.group("mins"))
     secs = int(match.group("secs"))
     millis = int(match.group("millis"))
@@ -28,25 +28,11 @@ def timecode_to_seconds(tc: str) -> float:
 
 def seconds_to_timecode(seconds: float) -> str:
     """Converts seconds into standard SRT timecode (HH:MM:SS,mmm)."""
-    if seconds < 0:
-        seconds = 0
-    hours = int(seconds // 3600)
-    remainder = seconds % 3600
-    mins = int(remainder // 60)
-    secs = int(remainder % 60)
-    millis = int(round((remainder - int(remainder)) * 1000))
-    if millis >= 1000:
-        millis = 999
+    total_ms = max(0, int(round(seconds * 1000)))
+    hours, remainder = divmod(total_ms, 3_600_000)
+    mins, remainder = divmod(remainder, 60_000)
+    secs, millis = divmod(remainder, 1_000)
     return f"{hours:02d}:{mins:02d}:{secs:02d},{millis:03d}"
-
-
-CUE_BLOCK_PATTERN = re.compile(
-    r"(?:(?P<index>\d+)\s*\r?\n)?"
-    r"(?P<start>\d{2}:\d{2}:\d{2}[,\.]\d{3})\s*-->\s*(?P<end>\d{2}:\d{2}:\d{2}[,\.]\d{3})"
-    r"(?:[^\r\n]*\r?\n)"
-    r"(?P<text>[\s\S]*?)(?=(?:\r?\n\s*\r?\n|\Z))",
-    re.MULTILINE,
-)
 
 
 def parse_srt(content: str) -> list[SubtitleCue]:

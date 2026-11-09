@@ -1,12 +1,14 @@
-import json
 from django.contrib import messages
-from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
 from django.views.decorators.http import require_POST
 
-from .forms import SaveLessonForm
+from .forms import MAX_AUDIO_SIZE_BYTES, MAX_SRT_SIZE_BYTES, SaveLessonForm
 from .models import SavedLesson
+
+# Extra 1MB allows for multipart boundaries and form fields.
+MAX_UPLOAD_BYTES = MAX_AUDIO_SIZE_BYTES + MAX_SRT_SIZE_BYTES + (1024 * 1024)
 
 
 def player_view(request: HttpRequest) -> HttpResponse:
@@ -33,8 +35,17 @@ def save_lesson_view(request: HttpRequest) -> HttpResponse:
     Saves an uploaded audio and SRT pair into the toolkit database.
     Supports both AJAX JSON responses and standard form redirect.
     """
-    form = SaveLessonForm(request.POST, request.FILES)
     is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest" or "application/json" in request.headers.get("Accept", "")
+
+    # Reject oversized uploads before Django parses the multipart body.
+    content_length = request.META.get("CONTENT_LENGTH") or "0"
+    if content_length.isdigit() and int(content_length) > MAX_UPLOAD_BYTES:
+        message = f"Upload is too large. Maximum is {MAX_UPLOAD_BYTES // (1024 * 1024)}MB."
+        if is_ajax:
+            return JsonResponse({"success": False, "errors": {"__all__": [message]}}, status=413)
+        return HttpResponse(message, status=413)
+
+    form = SaveLessonForm(request.POST, request.FILES)
 
     if form.is_valid():
         lesson = form.save()
@@ -73,19 +84,22 @@ def load_lesson_view(request: HttpRequest, lesson_id: int) -> JsonResponse:
     Returns metadata and file URLs for a saved lesson.
     If ?content=1 is passed, also returns the raw SRT text content.
     """
-    lesson = get_object_or_404(SavedLesson, id=lesson_id)
+    lesson = SavedLesson.objects.filter(id=lesson_id).first()
+    if lesson is None:
+        return JsonResponse({"success": False, "error": "Lesson not found."}, status=404)
+
     data = lesson.to_dict()
 
     if request.GET.get("content") == "1" and lesson.srt_file:
         try:
-            with lesson.srt_file.open("r") as f:
-                data["srt_content"] = f.read()
-        except Exception:
+            with lesson.srt_file.open("rb") as f:
+                raw = f.read()
             try:
-                with lesson.srt_file.open("rb") as f:
-                    data["srt_content"] = f.read().decode("utf-8-sig", errors="replace")
-            except Exception:
-                data["srt_content"] = ""
+                data["srt_content"] = raw.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                data["srt_content"] = raw.decode("latin-1", errors="replace")
+        except Exception:
+            data["srt_content"] = ""
 
     return JsonResponse({"success": True, "lesson": data})
 

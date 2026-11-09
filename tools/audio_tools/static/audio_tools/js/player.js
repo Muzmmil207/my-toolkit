@@ -69,6 +69,8 @@
   let currentFontSizeIdx = 1; // default 16px
   let isUserManualScrolling = false;
   let userScrollTimeout = null;
+  let lastTickTime = 0;
+  let audioObjectUrl = null;
 
   // Configuration passed from template
   const configEl = document.getElementById('player-config');
@@ -88,6 +90,16 @@
     setupSaveModal();
     setupKeyboardShortcuts();
     setupSavedLessonsActions();
+
+    // Cue interaction listeners are bound once; the transcript DOM is re-rendered on every load.
+    if (readerContent) {
+      readerContent.addEventListener('click', handleCueClick);
+      readerContent.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target.classList.contains('cue-span')) {
+          handleCueClick(e);
+        }
+      });
+    }
 
     // Track user scroll to prevent autoscroll fight
     if (readerContainer) {
@@ -153,17 +165,42 @@
     attachDropzone(srtDropzone, (file) => loadSrtFile(file));
   }
 
-  function loadAudioFile(file) {
-    currentAudioFile = file;
-    const url = URL.createObjectURL(file);
+  function releaseAudioObjectUrl() {
+    if (audioObjectUrl) {
+      URL.revokeObjectURL(audioObjectUrl);
+      audioObjectUrl = null;
+    }
+  }
+
+  function setAudioSource(url) {
+    releaseAudioObjectUrl();
+    lastTickTime = 0;
     audioEl.src = url;
     audioEl.load();
+  }
+
+  function setAudioBlobSource(blob) {
+    releaseAudioObjectUrl();
+    audioObjectUrl = URL.createObjectURL(blob);
+    lastTickTime = 0;
+    audioEl.src = audioObjectUrl;
+    audioEl.load();
+  }
+
+  function seekTo(seconds) {
+    audioEl.currentTime = seconds;
+    lastTickTime = audioEl.currentTime;
+  }
+
+  function loadAudioFile(file) {
+    currentAudioFile = file;
+    setAudioBlobSource(file);
 
     if (audioFileStatus) {
       audioFileStatus.innerHTML = `
         <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 text-xs font-medium border border-emerald-200">
           <span class="material-symbols-outlined text-sm text-emerald-600">check_circle</span>
-          <span class="truncate max-w-[180px]">${file.name}</span>
+          <span class="truncate max-w-[180px]">${escapeHtml(file.name)}</span>
         </span>
       `;
     }
@@ -192,19 +229,24 @@
     loadSampleBtn.disabled = true;
     loadSampleBtn.classList.add('opacity-75');
 
-    // Fetch SRT first
-    fetch(sampleSrtUrl)
-      .then(res => {
+    // Fetch both assets so the demo can be saved like any uploaded lesson.
+    Promise.all([
+      fetch(sampleSrtUrl).then(res => {
         if (!res.ok) throw new Error('Sample SRT could not be loaded');
         return res.text();
+      }),
+      fetch(sampleAudioUrl).then(res => {
+        if (!res.ok) throw new Error('Sample audio could not be loaded');
+        return res.blob();
       })
-      .then(srtText => {
-        processSrtContent(srtText, 'English Pronunciation Masterclass');
-        updateLessonTitle('English Pronunciation Masterclass (Sample)');
+    ])
+      .then(([srtText, audioBlob]) => {
+        currentSrtFile = null;
+        currentAudioFile = new File([audioBlob], 'sample_speech.wav', { type: 'audio/wav' });
+        setAudioBlobSource(audioBlob);
 
-        // Load Audio
-        audioEl.src = sampleAudioUrl;
-        audioEl.load();
+        processSrtContent(srtText, 'sample_speech.srt');
+        updateLessonTitle('English Pronunciation Masterclass (Sample)');
 
         if (audioFileStatus) {
           audioFileStatus.innerHTML = `
@@ -231,11 +273,15 @@
     currentSrtText = rawText;
     cues = window.SrtParser.parse(rawText);
 
+    // A new transcript invalidates any cue highlighted from the previous lesson.
+    activeCueIndex = -1;
+    waitingUserResume = false;
+
     if (srtFileStatus) {
       srtFileStatus.innerHTML = `
         <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 text-xs font-medium border border-emerald-200">
           <span class="material-symbols-outlined text-sm text-emerald-600">check_circle</span>
-          <span class="truncate max-w-[180px]">${sourceName} (${cues.length} cues)</span>
+          <span class="truncate max-w-[180px]">${escapeHtml(sourceName)} (${cues.length} cues)</span>
         </span>
       `;
     }
@@ -310,14 +356,6 @@
 
     readerContent.innerHTML = html;
     applyFontSize();
-
-    // Attach click-to-seek handler via delegation
-    readerContent.addEventListener('click', handleCueClick);
-    readerContent.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && e.target.classList.contains('cue-span')) {
-        handleCueClick(e);
-      }
-    });
   }
 
   function handleCueClick(e) {
@@ -330,7 +368,7 @@
     if (isNaN(startSec)) return;
 
     waitingUserResume = false;
-    audioEl.currentTime = startSec;
+    seekTo(startSec);
     setActiveCue(cueIdx, true);
 
     if (audioEl.paused) {
@@ -440,6 +478,12 @@
 
     audioEl.addEventListener('timeupdate', handleAudioTimeUpdate);
 
+    // Keep the tick baseline in sync after user seeks so loop/auto-pause only
+    // trigger on real playback crossings, not on jumps.
+    audioEl.addEventListener('seeking', () => {
+      lastTickTime = audioEl.currentTime;
+    });
+
     audioEl.addEventListener('loadedmetadata', () => {
       if (timeTotalEl) {
         timeTotalEl.textContent = window.SrtParser.formatMinutesSeconds(audioEl.duration);
@@ -457,6 +501,8 @@
 
   function handleAudioTimeUpdate() {
     const curTime = audioEl.currentTime;
+    const prevTime = lastTickTime;
+    lastTickTime = curTime;
 
     // Update time indicators & scrub bar
     if (timeCurrentEl) {
@@ -468,19 +514,21 @@
 
     if (cues.length === 0) return;
 
-    // 1. Check if we need to loop current cue
+    // 1. Loop the active cue when playback actually crosses its end.
+    //    Comparing prevTime avoids snapping back after a manual seek.
     if (isLoopingCue && activeCueIndex >= 0 && activeCueIndex < cues.length) {
       const curCue = cues[activeCueIndex];
-      if (curTime >= curCue.end) {
-        audioEl.currentTime = curCue.start;
+      if (prevTime < curCue.end && curTime >= curCue.end) {
+        seekTo(curCue.start);
         return;
       }
     }
 
-    // 2. Check if auto-pause should trigger at end of active cue
+    // 2. Auto-pause once, when playback crosses the end of the active cue.
     if (isAutoPause && !isLoopingCue && activeCueIndex >= 0 && activeCueIndex < cues.length && !waitingUserResume) {
       const curCue = cues[activeCueIndex];
-      if (curTime >= curCue.end - 0.04) {
+      const pauseAt = curCue.end - 0.04;
+      if (prevTime < pauseAt && curTime >= pauseAt) {
         audioEl.pause();
         waitingUserResume = true;
         updateShadowingBadge('Shadowing pause: Speak aloud, then press Space to continue', 'paused');
@@ -505,13 +553,13 @@
 
     if (skipBackBtn) {
       skipBackBtn.addEventListener('click', () => {
-        audioEl.currentTime = Math.max(0, audioEl.currentTime - 3);
+        seekTo(Math.max(0, audioEl.currentTime - 3));
       });
     }
 
     if (skipFwdBtn) {
       skipFwdBtn.addEventListener('click', () => {
-        audioEl.currentTime = Math.min(audioEl.duration || 9999, audioEl.currentTime + 3);
+        seekTo(Math.min(audioEl.duration || 9999, audioEl.currentTime + 3));
       });
     }
 
@@ -525,7 +573,7 @@
 
     if (scrubBar) {
       scrubBar.addEventListener('input', () => {
-        audioEl.currentTime = parseFloat(scrubBar.value) || 0;
+        seekTo(parseFloat(scrubBar.value) || 0);
       });
     }
 
@@ -569,7 +617,7 @@
     if (targetIdx < 0) targetIdx = 0;
 
     waitingUserResume = false;
-    audioEl.currentTime = cues[targetIdx].start;
+    seekTo(cues[targetIdx].start);
     setActiveCue(targetIdx, true);
     if (audioEl.paused) audioEl.play().catch(console.error);
   }
@@ -580,7 +628,7 @@
     if (targetIdx >= cues.length) targetIdx = cues.length - 1;
 
     waitingUserResume = false;
-    audioEl.currentTime = cues[targetIdx].start;
+    seekTo(cues[targetIdx].start);
     setActiveCue(targetIdx, true);
     if (audioEl.paused) audioEl.play().catch(console.error);
   }
@@ -665,6 +713,8 @@
     if (fullscreenToggleBtn && readerCard) {
       fullscreenToggleBtn.addEventListener('click', toggleReaderFullscreen);
     }
+
+    document.addEventListener('fullscreenchange', syncFullscreenIcon);
   }
 
   function applyFontSize() {
@@ -708,14 +758,18 @@
 
   function toggleReaderFullscreen() {
     if (!document.fullscreenElement) {
+      if (!readerCard.requestFullscreen) return;
       readerCard.requestFullscreen().catch(err => {
         console.warn('Fullscreen request failed:', err);
       });
-      fullscreenToggleBtn.querySelector('.material-symbols-outlined').textContent = 'fullscreen_exit';
-    } else {
+    } else if (document.exitFullscreen) {
       document.exitFullscreen().catch(console.error);
-      fullscreenToggleBtn.querySelector('.material-symbols-outlined').textContent = 'fullscreen';
     }
+  }
+
+  function syncFullscreenIcon() {
+    const icon = fullscreenToggleBtn && fullscreenToggleBtn.querySelector('.material-symbols-outlined');
+    if (icon) icon.textContent = document.fullscreenElement ? 'fullscreen_exit' : 'fullscreen';
   }
 
   /* ==========================================================================
@@ -723,8 +777,9 @@
      ========================================================================== */
   function setupKeyboardShortcuts() {
     window.addEventListener('keydown', (e) => {
-      // Don't trigger shortcuts when user is typing in an input
-      if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      // Don't trigger shortcuts when the user is typing or activating a control.
+      const tag = e.target.tagName;
+      if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(tag) || e.target.isContentEditable) return;
 
       switch (e.key) {
         case ' ':
@@ -733,11 +788,11 @@
           break;
         case 'ArrowLeft':
           e.preventDefault();
-          audioEl.currentTime = Math.max(0, audioEl.currentTime - 3);
+          seekTo(Math.max(0, audioEl.currentTime - 3));
           break;
         case 'ArrowRight':
           e.preventDefault();
-          audioEl.currentTime = Math.min(audioEl.duration || 9999, audioEl.currentTime + 3);
+          seekTo(Math.min(audioEl.duration || 9999, audioEl.currentTime + 3));
           break;
         case '[':
           e.preventDefault();
@@ -864,21 +919,26 @@
 
   function loadSavedLesson(lessonId) {
     fetch(`/tools/pronunciation_player/lesson/${lessonId}/?content=1`)
-      .then(res => res.json())
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
       .then(data => {
         if (data.success && data.lesson) {
           const l = data.lesson;
-          updateLessonTitle(l.title);
 
-          // Set Audio
-          audioEl.src = l.audio_url;
-          audioEl.load();
+          // Saved audio lives on the server; there is no local File to re-save.
+          currentAudioFile = null;
+          currentSrtFile = null;
+
+          updateLessonTitle(l.title);
+          setAudioSource(l.audio_url);
 
           if (audioFileStatus) {
             audioFileStatus.innerHTML = `
               <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 text-xs font-medium border border-emerald-200">
                 <span class="material-symbols-outlined text-sm text-emerald-600">check_circle</span>
-                <span class="truncate max-w-[180px]">${l.title}</span>
+                <span class="truncate max-w-[180px]">${escapeHtml(l.title)}</span>
               </span>
             `;
           }
@@ -888,8 +948,14 @@
             processSrtContent(l.srt_content, `${l.title} (Saved)`);
           } else if (l.srt_url) {
             fetch(l.srt_url)
-              .then(r => r.text())
-              .then(text => processSrtContent(text, `${l.title} (Saved)`));
+              .then(r => {
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                return r.text();
+              })
+              .then(text => processSrtContent(text, `${l.title} (Saved)`))
+              .catch(err => console.error('Error loading saved transcript:', err));
+          } else {
+            processSrtContent('', `${l.title} (Saved)`);
           }
 
           checkReadyToPlay();
@@ -908,11 +974,15 @@
         'X-Requested-With': 'XMLHttpRequest',
       },
     })
-      .then(res => res.json())
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
       .then(data => {
         if (data.success) {
           const item = document.getElementById(`saved-lesson-${lessonId}`);
           if (item) item.remove();
+          updateLibraryCount();
         }
       })
       .catch(err => console.error('Error deleting lesson:', err));
@@ -942,6 +1012,14 @@
       </div>
     `;
     listEl.prepend(li);
+    updateLibraryCount();
+  }
+
+  function updateLibraryCount() {
+    const countEl = document.getElementById('library-count');
+    const listEl = document.getElementById('saved-lessons-list');
+    if (!countEl || !listEl) return;
+    countEl.textContent = String(listEl.querySelectorAll('[data-load-lesson]').length);
   }
 
   function escapeHtml(text) {
