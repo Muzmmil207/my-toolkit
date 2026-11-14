@@ -3,8 +3,8 @@ from typing import Any
 
 # Default curated popular neural voices for instant UI display
 DEFAULT_EDGE_VOICES = [
-    {"voice_id": "en-US-JennyNeural", "name": "Jenny (US, Female)", "locale": "en-US", "gender": "Female"},
     {"voice_id": "en-US-GuyNeural", "name": "Guy (US, Male)", "locale": "en-US", "gender": "Male"},
+    {"voice_id": "en-US-JennyNeural", "name": "Jenny (US, Female)", "locale": "en-US", "gender": "Female"},
     {"voice_id": "en-US-AriaNeural", "name": "Aria (US, Female)", "locale": "en-US", "gender": "Female"},
     {"voice_id": "en-GB-SoniaNeural", "name": "Sonia (UK, Female)", "locale": "en-GB", "gender": "Female"},
     {"voice_id": "en-GB-RyanNeural", "name": "Ryan (UK, Male)", "locale": "en-GB", "gender": "Male"},

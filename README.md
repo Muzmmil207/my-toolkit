@@ -84,6 +84,10 @@ uv run python manage.py test
 uv run python manage.py runserver 127.0.0.1:8000
 ```
 
+#### One-Click Launch (Windows)
+
+Double-click `run.cmd` (or search "my-toolkit" in the Start menu) to start the server and open the app in your browser. A second launch while it's already running just reopens the browser tab. Close the console window or press `Ctrl+C` to stop the server.
+
 ### Tailwind CSS Frontend Commands (via `pnpm`)
 
 The repository already comes with pre-compiled CSS and fonts so running `pnpm` is not required to run the app. When modifying HTML templates or creating new tools that introduce Tailwind classes:

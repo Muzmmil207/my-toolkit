@@ -1462,6 +1462,10 @@ main > :first-child {
   height: 1px;
 }
 
+.max-h-36 {
+  max-height: 9rem;
+}
+
 .max-h-48 {
   max-height: 12rem;
 }
@@ -1492,10 +1496,6 @@ main > :first-child {
 
 .max-h-\[750px\] {
   max-height: 750px;
-}
-
-.max-h-36 {
-  max-height: 9rem;
 }
 
 .min-h-\[380px\] {
@@ -1986,6 +1986,10 @@ main > :first-child {
   border-color: rgb(var(--outline-variant) / var(--tw-border-opacity, 1));
 }
 
+.border-outline-variant\/10 {
+  border-color: rgb(var(--outline-variant) / 0.1);
+}
+
 .border-outline-variant\/20 {
   border-color: rgb(var(--outline-variant) / 0.2);
 }
@@ -2027,10 +2031,6 @@ main > :first-child {
 .border-red-200 {
   --tw-border-opacity: 1;
   border-color: rgb(254 202 202 / var(--tw-border-opacity, 1));
-}
-
-.border-outline-variant\/10 {
-  border-color: rgb(var(--outline-variant) / 0.1);
 }
 
 .bg-amber-100 {
@@ -2435,6 +2435,10 @@ main > :first-child {
   padding-right: 0.5rem;
 }
 
+.pt-0\.5 {
+  padding-top: 0.125rem;
+}
+
 .pt-1 {
   padding-top: 0.25rem;
 }
@@ -2461,10 +2465,6 @@ main > :first-child {
 
 .pt-space-sm {
   padding-top: 0.5rem;
-}
-
-.pt-0\.5 {
-  padding-top: 0.125rem;
 }
 
 .text-left {
@@ -3161,22 +3161,22 @@ textarea:focus-visible {
   opacity: 0.5;
 }
 
-.group[open] .group-open\:rotate-180 {
-  --tw-rotate: 180deg;
-  transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
-}
-
-.group[open] .group-open\:rotate-90 {
-  --tw-rotate: 90deg;
-  transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
-}
-
 .group\/ptext[open] .group-open\/ptext\:rotate-180 {
   --tw-rotate: 180deg;
   transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
 }
 
 .group\/text[open] .group-open\/text\:rotate-90 {
+  --tw-rotate: 90deg;
+  transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
+}
+
+.group[open] .group-open\:rotate-180 {
+  --tw-rotate: 180deg;
+  transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
+}
+
+.group[open] .group-open\:rotate-90 {
   --tw-rotate: 90deg;
   transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
 }
