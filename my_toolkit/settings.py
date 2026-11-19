@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     'tools.audio_tools.apps.AudioToolsConfig',
     'tools.youtube_tools.apps.YoutubeToolsConfig',
     'tools.tts_tools.apps.TtsToolsConfig',
+    'tools.text_tools.apps.TextToolsConfig',
 ]
 
 MIDDLEWARE = [
@@ -189,6 +190,7 @@ TOOL_MANIFESTS: list[str] = [
     'tools.audio_tools.manifest:TOOLS',
     'tools.youtube_tools.manifest:TOOLS',
     'tools.tts_tools.manifest:TOOLS',
+    'tools.text_tools.manifest:TOOLS',
 ]
 
 # -----------------------------------------------------------------------------

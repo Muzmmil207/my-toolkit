@@ -1,0 +1,151 @@
+{% extends "tool_starter_templates/text_media_workspace.html" %}
+{% load static %}
+
+{% block tool_name %}Slug Generator{% endblock %}
+{% block tool_name_badge %}Slug Generator{% endblock %}
+{% block tool_category_breadcrumb %}<a href="{% url 'category_view' 'Text' %}" class="hover:text-on-surface transition-colors">Text</a>{% endblock %}
+
+{% block tool_icon %}link{% endblock %}
+{% block tool_header_title %}Slug Generator{% endblock %}
+{% block tool_status_badge %}Instant &amp; Local{% endblock %}
+{% block tool_description %}Turn any text into a clean, URL-safe slug. Choose a separator, cap the length, and optionally keep Unicode letters.{% endblock %}
+{% block tool_header_meta %}
+<span class="material-symbols-outlined text-sm text-primary">bolt</span>
+<span>Instant local conversion</span>
+{% endblock %}
+
+{% block generator_options_title %}Slug Options{% endblock %}
+{% block generator_options_meta %}Format{% endblock %}
+
+{% block content %}
+<form id="slug-form"
+      method="post"
+      action="{% url 'slug_generator:index' %}"
+      data-api-url="{% url 'slug_generator:api_slugify' %}"
+      class="w-full">
+  {% csrf_token %}
+  {{ block.super }}
+</form>
+{% endblock %}
+
+{% block editor_area %}
+<div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 space-y-space-sm">
+  <div class="flex items-center justify-between pb-2 border-b border-outline-variant/20">
+    <span class="font-label-md text-label-md text-on-surface font-semibold">Source Text</span>
+    <div class="flex items-center gap-space-sm text-xs text-outline">
+      <button type="button" id="slug-paste-btn" class="hover:text-primary transition-colors flex items-center gap-1">
+        <span class="material-symbols-outlined text-sm">content_paste</span>
+        <span>Paste</span>
+      </button>
+      <span>&bull;</span>
+      <button type="button" id="slug-clear-btn" class="hover:text-error transition-colors flex items-center gap-1">
+        <span class="material-symbols-outlined text-sm">clear</span>
+        <span>Clear</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="slug-error" class="hidden rounded-lg bg-error-container text-on-error-container border border-error px-3 py-2 text-sm items-start gap-2">
+    <span class="material-symbols-outlined text-base shrink-0">error</span>
+    <span id="slug-error-message"></span>
+  </div>
+
+  {% if form.non_field_errors %}
+    <div class="rounded-lg bg-error-container text-on-error-container border border-error px-3 py-2 text-sm flex items-start gap-2">
+      <span class="material-symbols-outlined text-base shrink-0">error</span>
+      <span>{{ form.non_field_errors.0 }}</span>
+    </div>
+  {% endif %}
+
+  <textarea
+    id="slug-input"
+    name="text"
+    rows="10"
+    maxlength="50000"
+    required
+    class="form-textarea w-full p-space-md rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md focus:bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/40 border border-outline-variant/40 transition-all resize-y"
+    placeholder="Type or paste any text here, for example: Crème Brûlée &amp; 10 Great Ideas!"
+  >{{ form.text.value|default_if_none:'' }}</textarea>
+
+  {% if form.text.errors %}
+    <p class="text-xs text-error">{{ form.text.errors.0 }}</p>
+  {% endif %}
+
+  <div class="flex items-center justify-between pt-1 text-xs text-outline font-code-sm">
+    <span><span id="slug-word-count">0</span> words &bull; <span id="slug-char-count">0</span> characters</span>
+    <span>Max 50,000 chars</span>
+  </div>
+</div>
+{% endblock %}
+
+{% block media_player_area %}
+<div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm border border-outline-variant/30 flex flex-col gap-space-sm">
+  <div class="flex items-center justify-between">
+    <span class="font-label-md text-label-md text-on-surface font-semibold">Generated Slug</span>
+    <span id="slug-result-length" class="font-code-sm text-code-sm text-outline">{% if result %}{{ result|length }} chars{% else %}Ready{% endif %}</span>
+  </div>
+
+  <div class="rounded-lg bg-surface-container-low border border-outline-variant/30 p-3 flex items-center justify-between gap-2">
+    <code id="slug-output" class="font-code-md text-code-md text-primary whitespace-pre-wrap break-all select-all">{{ result|default:'' }}</code>
+    <button type="button" id="slug-copy-btn" class="shrink-0 px-2 py-1 rounded bg-surface-container-lowest text-xs text-on-surface font-medium border border-outline-variant/40 hover:bg-surface-container transition-colors">
+      Copy
+    </button>
+  </div>
+
+  <p id="slug-output-hint" class="text-xs text-outline {% if result %}hidden{% endif %}">
+    Your slug will appear here as you type.
+  </p>
+</div>
+{% endblock %}
+
+{% block generator_options %}
+<div class="space-y-space-md">
+  <div>
+    <label for="slug-separator" class="block font-label-sm text-label-sm font-semibold text-on-surface mb-1">Separator</label>
+    <select id="slug-separator" name="separator" class="form-select w-full h-9 px-3 rounded-lg bg-surface-container-low border border-outline-variant/40 text-on-surface font-body-sm text-body-sm focus:outline-none focus:ring-2 focus:ring-primary/40">
+      <option value="-" {% if form.separator.value != '_' %}selected{% endif %}>Hyphen (-)</option>
+      <option value="_" {% if form.separator.value == '_' %}selected{% endif %}>Underscore (_)</option>
+    </select>
+  </div>
+
+  <div>
+    <label for="slug-max-length" class="block font-label-sm text-label-sm font-semibold text-on-surface mb-1">Max length</label>
+    <input
+      type="number"
+      id="slug-max-length"
+      name="max_length"
+      min="1"
+      max="200"
+      placeholder="No limit"
+      value="{{ form.max_length.value|default_if_none:'' }}"
+      class="form-input w-full h-9 px-3 rounded-lg bg-surface-container-low border border-outline-variant/40 text-on-surface font-body-sm text-body-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+    >
+    <p class="text-xs text-outline mt-1">Optional (1&ndash;200). Truncation never leaves a trailing separator.</p>
+  </div>
+
+  <div class="flex items-start gap-2">
+    <input
+      type="checkbox"
+      id="slug-allow-unicode"
+      name="allow_unicode"
+      {% if form.allow_unicode.value %}checked{% endif %}
+      class="mt-0.5 rounded border-outline-variant text-primary focus:ring-primary h-4 w-4"
+    >
+    <label for="slug-allow-unicode" class="text-xs text-on-surface cursor-pointer">
+      Keep Unicode letters
+      <span class="block text-outline mt-0.5">Preserve scripts such as 你好, Привет, or العربية instead of removing them.</span>
+    </label>
+  </div>
+</div>
+{% endblock %}
+
+{% block action_button %}
+<button type="submit" class="w-full h-10 px-space-md bg-primary hover:bg-primary-container text-on-primary font-label-md text-label-md rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2">
+  <span class="material-symbols-outlined text-lg">link</span>
+  <span>Generate Slug</span>
+</button>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'text_tools/js/slug_generator.js' %}?v=1"></script>
+{% endblock %}
