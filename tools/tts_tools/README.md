@@ -12,6 +12,12 @@ A multi-provider Text-to-Speech tool featuring **ElevenLabs AI Voice Synthesis**
   - Quota and lockout states persist across server restarts in SQLite (`ElevenLabsKeyStatus`).
   - Automatically rotates to the next available key when monthly quota is exhausted.
   - Performs mid-generation chunk handover so longer texts synthesize uninterrupted.
+- **Live ElevenLabs Voice Library**:
+  - Search and page through the shared Voice Library (9,000+ voices) from the workbench.
+  - **Aidan** (`EOVAuWqgSZN2Oel78Psj`) is the default ElevenLabs voice.
+  - Switch between the shared Library and your own account voices.
+  - Free keys can browse the Library but cannot synthesize Library voices via the API; the workbench shows a warning and the API error. Use **My Voices** or Edge, or upgrade ElevenLabs.
+  - Models come from `GET /v1/models` and are filtered to text-to-speech models.
 - **Free Local Neural Voice Option (`edge-tts`)**:
   - Full Microsoft Edge Neural voice catalog with zero API keys and zero cost.
   - Automatic seamless fallback to Edge-TTS if all ElevenLabs keys are exhausted.

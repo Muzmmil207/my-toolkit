@@ -15,16 +15,23 @@ def index(request: HttpRequest) -> HttpResponse:
     """Render the Text-to-Speech workbench."""
     key_manager = tts_service.KeyRotationManager()
     configured_keys_count = len(key_manager.configured_keys)
-    eligible_keys_count = len(key_manager.get_eligible_keys())
+    eligible_keys = key_manager.get_eligible_keys()
+    eligible_keys_count = len(eligible_keys)
+    eligible_tiers = {rec.tier for _, rec in eligible_keys}
+    elevenlabs_tier = "free" if eligible_tiers == {"free"} else ""
 
     # Fetch recent generations and presets
     generations = TTSGeneration.objects.all()[:40]
     presets = TTSVoicePreset.objects.all()
     default_preset = presets.filter(is_default=True).first()
 
-    # Pre-populate popular voices for immediate rendering
+    # Pre-populate the fallback list for instant rendering; JS replaces it
+    # with live Voice Library results.
     eleven_voices = elevenlabs_client.get_default_voices()
     edge_voices = edge_client.get_default_voices()
+    first_key = key_manager.configured_keys[0] if key_manager.configured_keys else ""
+    eleven_models = elevenlabs_client.fetch_models(first_key)
+    default_model_id = elevenlabs_client.pick_default_model(eleven_models)
 
     form = TTSGenerateForm()
 
@@ -36,6 +43,10 @@ def index(request: HttpRequest) -> HttpResponse:
         "eligible_keys_count": eligible_keys_count,
         "eleven_voices": eleven_voices,
         "edge_voices": edge_voices,
+        "eleven_models": eleven_models,
+        "default_model_id": default_model_id,
+        "default_voice_id": elevenlabs_client.DEFAULT_VOICE_ID,
+        "elevenlabs_tier": elevenlabs_tier,
         "form": form,
     }
     return render(request, "tools/tts_tools/index.html", context)
@@ -105,6 +116,10 @@ def generate_speech(request: HttpRequest) -> JsonResponse:
     if not isinstance(settings_dict, dict):
         return JsonResponse({"status": "error", "message": "Settings must be an object."}, status=400)
 
+    voice_id = voice_id[:100] if isinstance(voice_id, str) else ""
+    voice_name = voice_name[:100] if isinstance(voice_name, str) else ""
+    model_id = model_id[:100] if isinstance(model_id, str) else "eleven_multilingual_v2"
+
     if not text:
         return JsonResponse({"status": "error", "message": "Text cannot be empty."}, status=400)
 
@@ -128,6 +143,8 @@ def generate_speech(request: HttpRequest) -> JsonResponse:
             "generation": generation.to_dict(),
             "metadata": metadata,
         })
+    except elevenlabs_client.ElevenLabsError as exc:
+        return JsonResponse({"status": "error", "message": str(exc)}, status=502)
     except Exception as exc:
         return JsonResponse({
             "status": "error",
@@ -142,14 +159,49 @@ def list_voices(request: HttpRequest) -> JsonResponse:
 
     if provider == "edge_tts":
         voices = edge_client.fetch_voices()
-    else:
-        # ElevenLabs: try using the first eligible key from key manager
-        key_manager = tts_service.KeyRotationManager()
-        eligible = key_manager.get_eligible_keys()
-        api_key = eligible[0][0] if eligible else ""
-        voices = elevenlabs_client.fetch_voices(api_key=api_key)
+        return JsonResponse({
+            "status": "success",
+            "voices": voices,
+            "has_more": False,
+            "total_count": len(voices),
+            "page": 0,
+        })
 
-    return JsonResponse({"status": "success", "voices": voices})
+    # Metadata calls do not spend characters, so an exhausted key is still fine.
+    key_manager = tts_service.KeyRotationManager()
+    api_key = key_manager.configured_keys[0] if key_manager.configured_keys else ""
+    source = request.GET.get("source", "library")
+    use_cache = request.GET.get("refresh") != "1"
+
+    try:
+        if source == "account":
+            voices = elevenlabs_client.fetch_voices(api_key=api_key, use_cache=use_cache)
+            search = request.GET.get("search", "").strip().lower()
+            if search:
+                voices = [v for v in voices if search in f"{v['name']} {v['labels']}".lower()]
+            return JsonResponse({
+                "status": "success",
+                "voices": voices,
+                "has_more": False,
+                "total_count": len(voices),
+                "page": 0,
+            })
+
+        try:
+            page = max(0, int(request.GET.get("page", "0")))
+        except ValueError:
+            page = 0
+
+        result = elevenlabs_client.fetch_shared_voices(
+            api_key=api_key,
+            search=request.GET.get("search", ""),
+            page=page,
+            use_cache=use_cache,
+        )
+    except elevenlabs_client.ElevenLabsError as exc:
+        return JsonResponse({"status": "error", "message": str(exc)}, status=502)
+
+    return JsonResponse({"status": "success", **result})
 
 
 @require_http_methods(["POST"])

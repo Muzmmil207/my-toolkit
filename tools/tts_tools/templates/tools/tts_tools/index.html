@@ -19,6 +19,7 @@
      data-generate-url="{% url 'tts_tools:generate' %}"
      data-voices-url="{% url 'tts_tools:voices' %}"
      data-presets-url="{% url 'tts_tools:preset_manage' %}"
+     data-default-voice-id="{{ default_voice_id }}"
      class="w-full max-w-7xl mx-auto px-gutter-lg py-space-xl flex flex-col gap-space-lg">
 
   <!-- Header Card -->
@@ -141,19 +142,41 @@
                 <span>Refresh</span>
               </button>
             </div>
+
+            <!-- ElevenLabs Voice Library search (Edge-TTS uses its own list) -->
+            <div id="eleven-voice-tools" class="flex flex-col gap-1.5 mb-1.5">
+              <div class="flex gap-1.5">
+                <input type="search" id="voice-search" placeholder="Search the Voice Library..."
+                       class="form-input flex-1 min-w-0 text-xs rounded-lg border border-outline-variant/40 bg-surface-container-lowest text-on-surface py-1.5 px-2">
+                <select id="voice-source" class="form-select text-xs rounded-lg border-outline-variant/40 bg-surface-container-lowest text-on-surface py-1.5 px-2">
+                  <option value="library" selected>Library</option>
+                  <option value="account">My Voices</option>
+                </select>
+              </div>
+              {% if elevenlabs_tier == "free" %}
+              <p class="text-[11px] text-amber-700 dark:text-amber-300">
+                Free plan: Library voices (including Aidan) can be browsed but not synthesized via the API. Use “My Voices” or Edge, or upgrade ElevenLabs.
+              </p>
+              {% endif %}
+            </div>
+
             <select id="voice-select" class="form-select w-full text-sm rounded-lg border-outline-variant/40 bg-surface-container-lowest text-on-surface py-2 px-3">
               <!-- Filled dynamically via JS depending on active provider -->
             </select>
             <input type="hidden" id="selected-voice-name" value="">
+            <div class="flex items-center justify-between mt-1">
+              <span id="voice-count" class="text-[11px] text-on-surface-variant"></span>
+              <button type="button" id="voice-load-more" class="hidden text-xs text-primary hover:underline">Load more</button>
+            </div>
           </div>
 
           <!-- Model selection (ElevenLabs only) -->
           <div id="eleven-model-container">
             <label for="model-select" class="block font-label-sm text-label-sm font-medium text-on-surface mb-1">Model</label>
             <select id="model-select" class="form-select w-full text-sm rounded-lg border-outline-variant/40 bg-surface-container-lowest text-on-surface py-2 px-3">
-              <option value="eleven_multilingual_v2" selected>Eleven Multilingual v2 (Best Quality)</option>
-              <option value="eleven_turbo_v2_5">Eleven Turbo v2.5 (Fastest)</option>
-              <option value="eleven_monolingual_v1">Eleven English v1</option>
+              {% for model in eleven_models %}
+                <option value="{{ model.model_id }}"{% if model.model_id == default_model_id %} selected{% endif %}>{{ model.name }}</option>
+              {% endfor %}
             </select>
           </div>
 

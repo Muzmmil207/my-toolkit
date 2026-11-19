@@ -7,6 +7,7 @@ import re
 import urllib.error
 from unittest.mock import MagicMock, patch
 
+from django.core.cache import cache
 from django.core.files.base import ContentFile
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
@@ -67,6 +68,96 @@ class TestElevenLabsClient(TestCase):
         self.assertTrue(len(audio) > 0)
 
 
+class TestVoiceLibrary(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_default_voice_is_aidan(self):
+        self.assertEqual(elevenlabs_client.DEFAULT_VOICE_ID, "EOVAuWqgSZN2Oel78Psj")
+        self.assertEqual(elevenlabs_client.get_default_voices()[0]["name"], "Aidan")
+
+    @patch("urllib.request.urlopen")
+    def test_fetch_shared_voices_parses_and_paginates(self, mock_urlopen):
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = json.dumps({
+            "voices": [{
+                "voice_id": "vid1",
+                "name": "Aidan",
+                "accent": "american",
+                "gender": "male",
+                "age": "young",
+                "use_case": "conversational",
+                "descriptive": "social media",
+                "category": "professional",
+            }],
+            "has_more": True,
+            "total_count": 9000,
+        }).encode("utf-8")
+        mock_urlopen.return_value.__enter__.return_value = mock_resp
+
+        result = elevenlabs_client.fetch_shared_voices("key", search="aidan", page=1)
+
+        self.assertEqual(result["voices"][0]["voice_id"], "vid1")
+        self.assertEqual(result["voices"][0]["labels"], "american, male, young, conversational, social media")
+        self.assertTrue(result["has_more"])
+        self.assertEqual(result["total_count"], 9000)
+        req = mock_urlopen.call_args[0][0]
+        self.assertIn("/v1/shared-voices", req.full_url)
+        self.assertIn("search=aidan", req.full_url)
+        self.assertIn("page=1", req.full_url)
+        self.assertEqual(req.get_header("Xi-api-key"), "key")
+
+    @patch("urllib.request.urlopen")
+    def test_fetch_shared_voices_surfaces_http_error(self, mock_urlopen):
+        body = json.dumps({
+            "detail": {"status": "missing_permissions", "message": "Voice Library is not available on your plan"}
+        }).encode("utf-8")
+        mock_urlopen.side_effect = urllib.error.HTTPError(
+            "http://test", 403, "Forbidden", {}, io.BytesIO(body)
+        )
+
+        with self.assertRaises(elevenlabs_client.ElevenLabsError) as ctx:
+            elevenlabs_client.fetch_shared_voices("key")
+
+        self.assertIn("Voice Library is not available", str(ctx.exception))
+
+    @patch("urllib.request.urlopen")
+    def test_fetch_models_filters_tts_capable_and_orders(self, mock_urlopen):
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = json.dumps([
+            {"model_id": "eleven_multilingual_v2", "name": "Multilingual v2", "can_do_text_to_speech": True},
+            {"model_id": "eleven_english_sts_v2", "name": "STS", "can_do_text_to_speech": False},
+            {"model_id": "eleven_v3", "name": "v3", "can_do_text_to_speech": True},
+            {"model_id": "eleven_v4", "name": "v4", "can_do_text_to_speech": True, "requires_alpha_access": True},
+        ]).encode("utf-8")
+        mock_urlopen.return_value.__enter__.return_value = mock_resp
+
+        models = elevenlabs_client.fetch_models("key")
+
+        self.assertEqual([m["model_id"] for m in models], ["eleven_v3", "eleven_multilingual_v2"])
+        self.assertEqual(elevenlabs_client.pick_default_model(models), "eleven_v3")
+
+    @patch("urllib.request.urlopen")
+    def test_fetch_account_voices(self, mock_urlopen):
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = json.dumps({
+            "voices": [{
+                "voice_id": "acc1",
+                "name": "Rachel",
+                "category": "premade",
+                "labels": {"accent": "american"},
+            }]
+        }).encode("utf-8")
+        mock_urlopen.return_value.__enter__.return_value = mock_resp
+
+        voices = elevenlabs_client.fetch_voices("key", use_cache=False)
+
+        self.assertEqual(voices[0]["voice_id"], "acc1")
+        self.assertEqual(voices[0]["labels"], "american")
+        req = mock_urlopen.call_args[0][0]
+        self.assertIn("/v1/voices", req.full_url)
+
+
 class TestEdgeClient(TestCase):
     def test_get_default_voices(self):
         voices = edge_client.get_default_voices()
@@ -81,6 +172,7 @@ class TestEdgeClient(TestCase):
         self.assertIsInstance(audio, bytes)
 
 
+@override_settings(ELEVENLABS_API_KEYS=[])
 class TestTTSService(TestCase):
     def test_split_text_into_chunks(self):
         # Short text should return a single chunk
@@ -152,6 +244,25 @@ class TestTTSService(TestCase):
         self.assertTrue(meta["fallback_occurred"])
         self.assertTrue(mock_edge_synth.called)
 
+    @override_settings(ELEVENLABS_API_KEYS=["key_alpha_123"])
+    @patch("tools.tts_tools.elevenlabs_client.synthesize_speech")
+    def test_service_uses_aidan_as_default_voice(self, mock_synth):
+        mock_synth.return_value = b"\xff\xfb\x90\x00" * 20
+        ElevenLabsKeyStatus.objects.create(
+            key_hash=hash_api_key("key_alpha_123"),
+            masked_key="key_..._123",
+            character_count=0,
+            character_limit=10000,
+            is_exhausted=False,
+            last_checked_at=timezone.now(),
+        )
+
+        generation, _ = tts_service.synthesize_and_save(text="Hello default voice.", provider="elevenlabs")
+
+        self.assertEqual(generation.provider_used, "elevenlabs")
+        self.assertEqual(generation.voice_id, elevenlabs_client.DEFAULT_VOICE_ID)
+        self.assertEqual(generation.voice_name, "Aidan")
+
     @patch("tools.tts_tools.edge_client.synthesize_speech")
     def test_unformatted_raw_text_preserved_verbatim(self, mock_edge_synth):
         mock_edge_synth.return_value = b"\xff\xfb\x90\x00" * 20
@@ -167,6 +278,7 @@ class TestTTSService(TestCase):
         self.assertEqual(generation.character_count, len(raw_text))
 
 
+@override_settings(ELEVENLABS_API_KEYS=[])
 class TestTTSViews(TestCase):
     def setUp(self):
         self.client = Client()
@@ -210,6 +322,48 @@ class TestTTSViews(TestCase):
         data = resp.json()
         self.assertEqual(data["status"], "success")
         self.assertTrue(len(data["voices"]) > 0)
+
+    @patch("tools.tts_tools.elevenlabs_client.fetch_shared_voices")
+    def test_list_voices_library_success(self, mock_fetch):
+        mock_fetch.return_value = {
+            "voices": [{"voice_id": "vid1", "name": "Aidan", "labels": "", "category": "library"}],
+            "has_more": True,
+            "total_count": 9000,
+            "page": 0,
+        }
+        resp = self.client.get("/tools/text_to_speech/api/voices/?source=library")
+
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["status"], "success")
+        self.assertEqual(data["voices"][0]["voice_id"], "vid1")
+        self.assertTrue(data["has_more"])
+
+    @patch("tools.tts_tools.elevenlabs_client.fetch_voices")
+    def test_list_voices_account_search(self, mock_fetch):
+        mock_fetch.return_value = [
+            {"voice_id": "v1", "name": "Rachel", "labels": "calm", "category": "premade"},
+            {"voice_id": "v2", "name": "Adam", "labels": "deep", "category": "premade"},
+        ]
+        resp = self.client.get("/tools/text_to_speech/api/voices/?source=account&search=adam")
+
+        self.assertEqual([v["voice_id"] for v in resp.json()["voices"]], ["v2"])
+
+    @patch("tools.tts_tools.elevenlabs_client.fetch_shared_voices")
+    def test_list_voices_refresh_bypasses_cache(self, mock_fetch):
+        mock_fetch.return_value = {"voices": [], "has_more": False, "total_count": 0, "page": 0}
+        self.client.get("/tools/text_to_speech/api/voices/?source=library&refresh=1")
+
+        self.assertFalse(mock_fetch.call_args.kwargs["use_cache"])
+
+    @patch("tools.tts_tools.elevenlabs_client.fetch_shared_voices")
+    def test_list_voices_library_error_is_visible(self, mock_fetch):
+        mock_fetch.side_effect = elevenlabs_client.ElevenLabsError("Voice Library requires a paid plan")
+        resp = self.client.get("/tools/text_to_speech/api/voices/?source=library")
+
+        self.assertEqual(resp.status_code, 502)
+        self.assertEqual(resp.json()["status"], "error")
+        self.assertIn("paid plan", resp.json()["message"])
 
     @patch("tools.tts_tools.edge_client.synthesize_speech")
     def test_generate_speech_ajax(self, mock_edge_synth):

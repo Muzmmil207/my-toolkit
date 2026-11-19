@@ -216,7 +216,7 @@ def synthesize_and_save(
             current_candidate = key_manager.pick_best_key(total_chars)
             active_key, active_rec = current_candidate
 
-            elevenlabs_voice_id = voice_id or "21m00Tcm4TlvDq8ikWAM"  # Default Rachel
+            elevenlabs_voice_id = voice_id or elevenlabs_client.DEFAULT_VOICE_ID
 
             for chunk_idx, chunk in enumerate(chunks):
                 chunk_len = len(chunk)
@@ -302,7 +302,19 @@ def synthesize_and_save(
     if len(original_text) > 60:
         display_title += "..."
 
-    resolved_voice_name = voice_name or (voice_id or ("Jenny" if provider_used == "edge_tts" else "Rachel"))
+    # A fallback to Edge-TTS uses Jenny, not the requested ElevenLabs voice.
+    if provider_used == "edge_tts":
+        if fallback_occurred:
+            effective_voice_id = "en-US-JennyNeural"
+            effective_voice_name = "Jenny"
+        else:
+            effective_voice_id = voice_id or "en-US-JennyNeural"
+            effective_voice_name = voice_name or voice_id or "Jenny"
+    else:
+        effective_voice_id = voice_id or elevenlabs_client.DEFAULT_VOICE_ID
+        effective_voice_name = voice_name or voice_id or elevenlabs_client.DEFAULT_VOICE_NAME
+
+    resolved_voice_name = effective_voice_name[:100]
     keys_used_str = ", ".join(sorted(keys_used_set)) if keys_used_set else ""
 
     generation = TTSGeneration(
@@ -313,7 +325,7 @@ def synthesize_and_save(
         provider_used=provider_used,
         fallback_occurred=fallback_occurred,
         keys_used=keys_used_str,
-        voice_id=voice_id or ("en-US-JennyNeural" if provider_used == "edge_tts" else "21m00Tcm4TlvDq8ikWAM"),
+        voice_id=effective_voice_id[:100],
         voice_name=resolved_voice_name,
         duration_seconds=approx_duration,
         file_size_bytes=file_size,

@@ -26,6 +26,13 @@
     console.error("Failed to parse edge voices", e);
   }
 
+  const defaultVoiceId = appContainer.dataset.defaultVoiceId || "EOVAuWqgSZN2Oel78Psj";
+  let voicePage = 0;
+  let voiceHasMore = false;
+  let voiceRequestId = 0;
+  let voiceLibraryLoaded = false;
+  let voiceSearchTimer = null;
+
   // Provider elements
   const btnEleven = document.getElementById("provider-elevenlabs-btn");
   const btnEdge = document.getElementById("provider-edge-btn");
@@ -40,6 +47,11 @@
   const selectedVoiceNameInput = document.getElementById("selected-voice-name");
   const refreshVoicesBtn = document.getElementById("refresh-voices-btn");
   const modelSelect = document.getElementById("model-select");
+  const voiceSearch = document.getElementById("voice-search");
+  const voiceSource = document.getElementById("voice-source");
+  const voiceCount = document.getElementById("voice-count");
+  const voiceLoadMore = document.getElementById("voice-load-more");
+  const elevenVoiceTools = document.getElementById("eleven-voice-tools");
 
   // Sliders
   const stabilitySlider = document.getElementById("stability-slider");
@@ -118,8 +130,9 @@
     }`;
     statusToast.innerHTML = `
       <span class="material-symbols-outlined text-sm">${isError ? "error" : "check_circle"}</span>
-      <span>${message}</span>
+      <span></span>
     `;
+    statusToast.lastElementChild.textContent = message;
     statusToast.classList.remove("hidden");
     setTimeout(() => {
       statusToast.classList.add("hidden");
@@ -182,37 +195,122 @@
   }
 
   // Populate Voice Dropdown
-  function populateVoices(voices, preferredVoiceId = "") {
-    voiceSelect.innerHTML = "";
+  function populateVoices(voices, preferredVoiceId = "", append = false) {
+    if (!append) voiceSelect.innerHTML = "";
+
+    const existing = new Set(Array.from(voiceSelect.options).map((opt) => opt.value));
     if (!voices || voices.length === 0) {
-      const opt = document.createElement("option");
-      opt.value = "";
-      opt.textContent = "No voices available";
-      voiceSelect.appendChild(opt);
+      if (!append && voiceSelect.options.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "No voices available";
+        voiceSelect.appendChild(opt);
+      }
+      updateSelectedVoiceName();
       return;
     }
 
     voices.forEach((v) => {
+      if (append && existing.has(v.voice_id)) return;
       const opt = document.createElement("option");
       opt.value = v.voice_id;
       opt.dataset.voiceName = v.name;
       opt.textContent = `${v.name} ${v.labels ? `(${v.labels})` : ""}`;
-      if (preferredVoiceId && v.voice_id === preferredVoiceId) {
-        opt.selected = true;
-      }
       voiceSelect.appendChild(opt);
     });
 
+    const hasPreferred = preferredVoiceId && Array.from(voiceSelect.options).some((opt) => opt.value === preferredVoiceId);
+    if (hasPreferred) {
+      voiceSelect.value = preferredVoiceId;
+    } else if (!append && voiceSelect.value === "") {
+      voiceSelect.selectedIndex = 0;
+    }
+    updateSelectedVoiceName();
+  }
+
+  function updateSelectedVoiceName() {
     if (voiceSelect.selectedOptions[0]) {
       selectedVoiceNameInput.value = voiceSelect.selectedOptions[0].dataset.voiceName || voiceSelect.selectedOptions[0].textContent;
+    } else {
+      selectedVoiceNameInput.value = "";
     }
   }
 
-  voiceSelect.addEventListener("change", () => {
-    if (voiceSelect.selectedOptions[0]) {
-      selectedVoiceNameInput.value = voiceSelect.selectedOptions[0].dataset.voiceName || voiceSelect.selectedOptions[0].textContent;
+  function updateVoiceCount(totalCount) {
+    if (!voiceCount) return;
+    const shown = voiceSelect.options.length;
+    if (totalCount && totalCount > shown) {
+      voiceCount.textContent = `${shown.toLocaleString()} of ${totalCount.toLocaleString()} voices`;
+    } else {
+      voiceCount.textContent = `${shown.toLocaleString()} voice${shown === 1 ? "" : "s"} loaded`;
     }
-  });
+    if (voiceLoadMore) {
+      voiceLoadMore.classList.toggle("hidden", !(voiceHasMore && selectedProviderInput.value === "elevenlabs"));
+    }
+  }
+
+  async function loadVoices({ reset = false, refresh = false } = {}) {
+    if (selectedProviderInput.value !== "elevenlabs") return false;
+
+    const source = voiceSource ? voiceSource.value : "library";
+    const search = voiceSearch ? voiceSearch.value.trim() : "";
+    const page = reset ? 0 : voicePage + 1;
+    const requestId = ++voiceRequestId;
+
+    if (reset) {
+      voicePage = 0;
+      voiceHasMore = false;
+      if (voiceLoadMore) voiceLoadMore.classList.add("hidden");
+      if (voiceCount) voiceCount.textContent = "Loading voices...";
+    }
+
+    const url = new URL(voicesUrl, window.location.origin);
+    url.searchParams.set("provider", "elevenlabs");
+    url.searchParams.set("source", source);
+    url.searchParams.set("page", String(page));
+    if (search) url.searchParams.set("search", search);
+    if (refresh) url.searchParams.set("refresh", "1");
+
+    try {
+      const resp = await fetch(url.toString());
+      const data = await resp.json();
+      if (requestId !== voiceRequestId) return false;
+
+      if (data.status !== "success" || !Array.isArray(data.voices)) {
+        if (reset) {
+          if (voiceCount) voiceCount.textContent = "";
+          populateVoices(elevenVoices, voiceSelect.value || defaultVoiceId);
+        }
+        showToast(data.message || "Could not load ElevenLabs voices.", true);
+        return false;
+      }
+
+      const currentVoiceId = voiceSelect.value;
+      if (reset) {
+        elevenVoices = data.voices;
+        populateVoices(elevenVoices, currentVoiceId || defaultVoiceId);
+      } else {
+        elevenVoices = elevenVoices.concat(data.voices);
+        populateVoices(data.voices, currentVoiceId, true);
+      }
+
+      voicePage = Number.isInteger(data.page) ? data.page : page;
+      voiceHasMore = Boolean(data.has_more);
+      voiceLibraryLoaded = true;
+      updateVoiceCount(data.total_count);
+      return true;
+    } catch (err) {
+      if (requestId !== voiceRequestId) return false;
+      if (reset) {
+        if (voiceCount) voiceCount.textContent = "";
+        populateVoices(elevenVoices, voiceSelect.value || defaultVoiceId);
+      }
+      showToast("Could not load ElevenLabs voices: " + err.message, true);
+      return false;
+    }
+  }
+
+  voiceSelect.addEventListener("change", updateSelectedVoiceName);
 
   // Switch Provider
   function setProvider(provider, retainVoiceId = "") {
@@ -226,8 +324,10 @@
       edgeRateContainer.classList.add("hidden");
       elevenTuningControls.classList.remove("hidden");
       edgeTuningControls.classList.add("hidden");
+      if (elevenVoiceTools) elevenVoiceTools.classList.remove("hidden");
 
-      populateVoices(elevenVoices, retainVoiceId);
+      populateVoices(elevenVoices, retainVoiceId || defaultVoiceId);
+      if (!voiceLibraryLoaded) loadVoices({ reset: true });
     } else {
       btnEdge.className = "provider-btn flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-label-md text-label-md font-semibold transition-all shadow-sm bg-primary text-on-primary";
       btnEleven.className = "provider-btn flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-label-md text-label-md font-medium transition-all text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high";
@@ -236,6 +336,9 @@
       edgeRateContainer.classList.remove("hidden");
       elevenTuningControls.classList.add("hidden");
       edgeTuningControls.classList.remove("hidden");
+      if (elevenVoiceTools) elevenVoiceTools.classList.add("hidden");
+      if (voiceCount) voiceCount.textContent = `${edgeVoices.length.toLocaleString()} voices loaded`;
+      if (voiceLoadMore) voiceLoadMore.classList.add("hidden");
 
       populateVoices(edgeVoices, retainVoiceId);
     }
@@ -304,16 +407,20 @@
 
     const provider = selectedProviderInput.value;
     try {
-      const resp = await fetch(`${voicesUrl}?provider=${provider}`);
-      const data = await resp.json();
-      if (data.status === "success" && data.voices) {
-        if (provider === "elevenlabs") {
-          elevenVoices = data.voices;
-        } else {
+      if (provider === "elevenlabs") {
+        const ok = await loadVoices({ reset: true, refresh: true });
+        showToast(ok ? "Voice list refreshed." : "Could not refresh voices.", !ok);
+      } else {
+        const resp = await fetch(`${voicesUrl}?provider=edge_tts`);
+        const data = await resp.json();
+        if (data.status === "success" && data.voices) {
           edgeVoices = data.voices;
+          populateVoices(edgeVoices, voiceSelect.value);
+          if (voiceCount) voiceCount.textContent = `${edgeVoices.length.toLocaleString()} voices loaded`;
+          showToast(`Refreshed ${data.voices.length} voices.`);
+        } else {
+          showToast(data.message || "Could not refresh Edge voices.", true);
         }
-        populateVoices(data.voices);
-        showToast(`Refreshed ${data.voices.length} voices.`);
       }
     } catch (err) {
       showToast("Could not fetch latest voices: " + err.message, true);
@@ -322,6 +429,32 @@
       refreshVoicesBtn.innerHTML = origHtml;
     }
   });
+
+  if (voiceSearch) {
+    voiceSearch.addEventListener("input", () => {
+      clearTimeout(voiceSearchTimer);
+      voiceSearchTimer = setTimeout(() => loadVoices({ reset: true }), 350);
+    });
+    voiceSearch.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        clearTimeout(voiceSearchTimer);
+        loadVoices({ reset: true });
+      }
+    });
+  }
+
+  if (voiceSource) {
+    voiceSource.addEventListener("change", () => loadVoices({ reset: true }));
+  }
+
+  if (voiceLoadMore) {
+    voiceLoadMore.addEventListener("click", async () => {
+      voiceLoadMore.disabled = true;
+      await loadVoices({ reset: false });
+      voiceLoadMore.disabled = false;
+    });
+  }
 
   // Preset Selection
   presetSelector.addEventListener("change", () => {
