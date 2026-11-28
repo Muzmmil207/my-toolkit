@@ -201,6 +201,10 @@ YOUTUBE_TRANSCRIPT_API_KEY = os.environ.get(
     'Basic 69f89cafdd7992ce5dcec3de',
 )
 
+# Google YouTube Data API v3 key (Google Cloud console). No usable default:
+# the metadata tool shows a setup hint until this is set in .env.
+YOUTUBE_DATA_API_KEY = os.environ.get('YOUTUBE_DATA_API_KEY', '')
+
 # -----------------------------------------------------------------------------
 # ElevenLabs Text-to-Speech Configuration
 # Comma-separated list of API keys in environment / settings

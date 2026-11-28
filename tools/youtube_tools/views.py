@@ -1,7 +1,11 @@
 import re
+import urllib.error
+import urllib.request
+
 from django.contrib import messages
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from .api_client import TranscriptAPIError, fetch_transcript_from_api
@@ -11,8 +15,14 @@ from .export_utils import (
     generate_txt,
     generate_vtt,
 )
-from .forms import TranscriptFetchForm
-from .models import YouTubeTranscript
+from .forms import TranscriptFetchForm, VideoMetadataFetchForm
+from .metadata_api import (
+    MetadataAPIError,
+    build_metadata_fields,
+    fetch_video_metadata,
+    get_default_api_key,
+)
+from .models import YouTubeTranscript, YouTubeVideoMetadata
 
 
 def sanitize_filename(name: str) -> str:
@@ -83,7 +93,7 @@ def transcript_index(request: HttpRequest) -> HttpResponse:
             except TranscriptAPIError as exc:
                 error_message = str(exc)
     else:
-        form = TranscriptFetchForm()
+        form = TranscriptFetchForm(initial={"video_input": request.GET.get("video_input", "")})
 
     return render(
         request,
@@ -180,3 +190,96 @@ def transcript_delete(request: HttpRequest, pk: int) -> HttpResponse:
     transcript.delete()
     messages.success(request, f"Transcript for '{title}' was removed from history.")
     return redirect("youtube_tools:index")
+
+
+def metadata_index(request: HttpRequest) -> HttpResponse:
+    """Input form plus cached metadata history for the YouTube Video Metadata tool."""
+    recent_metadata = YouTubeVideoMetadata.objects.all()[:15]
+    error_message = None
+
+    if request.method == "POST":
+        form = VideoMetadataFetchForm(request.POST)
+        if form.is_valid():
+            video_id = form.cleaned_data["video_input"]
+            api_key = form.cleaned_data.get("api_key_override")
+            force_refresh = form.cleaned_data.get("force_refresh", False)
+
+            existing = YouTubeVideoMetadata.objects.filter(video_id=video_id).first()
+            if existing and not force_refresh:
+                return redirect("youtube_metadata:detail", pk=existing.pk)
+
+            try:
+                payload = fetch_video_metadata(video_id=video_id, api_key=api_key)
+                fields = build_metadata_fields(payload)
+
+                if existing:
+                    for field, value in fields.items():
+                        setattr(existing, field, value)
+                    existing.save()
+                    record = existing
+                else:
+                    record = YouTubeVideoMetadata.objects.create(**fields)
+
+                return redirect("youtube_metadata:detail", pk=record.pk)
+
+            except MetadataAPIError as exc:
+                error_message = str(exc)
+    else:
+        form = VideoMetadataFetchForm(initial={"video_input": request.GET.get("video_input", "")})
+
+    return render(
+        request,
+        "tools/youtube_tools/metadata_index.html",
+        {
+            "form": form,
+            "recent_metadata": recent_metadata,
+            "error_message": error_message,
+            "has_api_key": bool(get_default_api_key()),
+        },
+    )
+
+
+def metadata_detail(request: HttpRequest, pk: int) -> HttpResponse:
+    """Video metadata workspace: stats, properties, description, tags, and actions."""
+    video = get_object_or_404(YouTubeVideoMetadata, pk=pk)
+    transcript_url = f"{reverse('youtube_tools:index')}?video_input={video.video_id}"
+
+    return render(
+        request,
+        "tools/youtube_tools/metadata_detail.html",
+        {
+            "video": video,
+            "transcript_url": transcript_url,
+        },
+    )
+
+
+def metadata_thumbnail(request: HttpRequest, pk: int) -> HttpResponse:
+    """Streams the best thumbnail as an attachment; cross-origin 'download' is ignored by browsers."""
+    video = get_object_or_404(YouTubeVideoMetadata, pk=pk)
+    url = video.best_thumbnail_url
+    if not url or not url.startswith("https://"):
+        raise Http404("No downloadable thumbnail stored for this video.")
+
+    try:
+        with urllib.request.urlopen(url, timeout=15) as response:
+            content = response.read()
+            content_type = response.headers.get("Content-Type", "image/jpeg")
+    except (urllib.error.URLError, TimeoutError) as exc:
+        return HttpResponse(f"Could not download thumbnail: {exc}", status=502)
+
+    extension = "jpg" if "jpeg" in content_type else content_type.split("/")[-1]
+    filename = f"{sanitize_filename(video.title or video.video_id)}-thumbnail.{extension}"
+    download = HttpResponse(content, content_type=content_type)
+    download["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return download
+
+
+@require_POST
+def metadata_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    """Removes a cached metadata record from history."""
+    video = get_object_or_404(YouTubeVideoMetadata, pk=pk)
+    title = video.title or video.video_id
+    video.delete()
+    messages.success(request, f"Metadata for '{title}' was removed from history.")
+    return redirect("youtube_metadata:index")

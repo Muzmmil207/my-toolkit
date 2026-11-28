@@ -1,7 +1,8 @@
+import io
 import json
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from core.tool_registry import get_registered_tools
@@ -19,8 +20,14 @@ from .export_utils import (
     generate_txt,
     generate_vtt,
 )
-from .forms import TranscriptFetchForm
-from .models import YouTubeTranscript, format_seconds_to_timestamp
+from .forms import TranscriptFetchForm, VideoMetadataFetchForm
+from .metadata_api import (
+    MetadataAPIError,
+    build_metadata_fields,
+    fetch_video_metadata,
+    parse_iso8601_duration,
+)
+from .models import YouTubeTranscript, YouTubeVideoMetadata, format_seconds_to_timestamp
 
 
 SAMPLE_RAW_API_DATA = {
@@ -64,6 +71,13 @@ class YouTubeToolsRegistryTests(TestCase):
         self.assertEqual(tool.name, "YouTube Video to Transcript")
         self.assertEqual(tool.category, "YouTube")
         self.assertEqual(tool.urlconf, "tools.youtube_tools.urls")
+
+    def test_metadata_tool_is_registered(self):
+        tools = get_registered_tools()
+        tool = next(t for t in tools if t.slug == "youtube_metadata")
+        self.assertEqual(tool.name, "YouTube Video Metadata")
+        self.assertEqual(tool.category, "YouTube")
+        self.assertEqual(tool.urlconf, "tools.youtube_tools.metadata_urls")
 
     def test_homepage_shows_youtube_category(self):
         client = Client()
@@ -201,6 +215,10 @@ class TranscriptViewTests(TestCase):
         self.assertContains(response, "YouTube Video to Transcript")
         self.assertContains(response, "Enter YouTube Video")
 
+    def test_index_get_prefills_video_input(self):
+        response = self.client.get(reverse("youtube_tools:index"), {"video_input": "88QBQSWtiNM"})
+        self.assertContains(response, 'value="88QBQSWtiNM"')
+
     @patch("tools.youtube_tools.views.fetch_transcript_from_api")
     def test_index_post_success(self, mock_fetch):
         mock_fetch.return_value = SAMPLE_RAW_API_DATA
@@ -299,3 +317,260 @@ class TranscriptViewTests(TestCase):
         response = self.client.post(reverse("youtube_tools:transcript_delete", kwargs={"pk": item.pk}))
         self.assertEqual(response.status_code, 302)
         self.assertFalse(YouTubeTranscript.objects.filter(pk=item.pk).exists())
+
+
+SAMPLE_VIDEO_PAYLOAD = {
+    "id": "88QBQSWtiNM",
+    "snippet": {
+        "publishedAt": "2024-01-02T03:04:05Z",
+        "channelId": "UC1234567890",
+        "title": "How To Sell Digital Products On Shopify (2026 Tutorial)",
+        "description": "In this Shopify Tutorial I will show you how to sell digital products.",
+        "thumbnails": {
+            "default": {"url": "https://i.ytimg.com/vi/88QBQSWtiNM/default.jpg"},
+            "high": {"url": "https://i.ytimg.com/vi/88QBQSWtiNM/hqdefault.jpg"},
+            "maxres": {"url": "https://i.ytimg.com/vi/88QBQSWtiNM/maxresdefault.jpg"},
+        },
+        "channelTitle": "How To Shopify",
+        "tags": ["shopify", "digital products"],
+    },
+    "contentDetails": {
+        "duration": "PT5M11S",
+        "dimension": "2d",
+        "definition": "hd",
+        "caption": "true",
+    },
+    "statistics": {"viewCount": "1234567", "likeCount": "4200", "commentCount": "310"},
+}
+
+
+def _mock_http_response(payload: dict) -> MagicMock:
+    response = MagicMock()
+    response.__enter__.return_value = response
+    response.__exit__.return_value = False
+    response.read.return_value = json.dumps(payload).encode("utf-8")
+    return response
+
+
+class MetadataDurationTests(TestCase):
+    def test_iso8601_durations(self):
+        cases = {
+            "PT45S": 45,
+            "PT3M20S": 200,
+            "PT1H5M": 3900,
+            "PT1H23M45S": 5025,
+            "PT0S": 0,
+            "P0D": 0,
+            "": 0,
+            "not-a-duration": 0,
+        }
+        for value, expected in cases.items():
+            with self.subTest(value=value):
+                self.assertEqual(parse_iso8601_duration(value), expected)
+
+
+class MetadataPayloadTests(TestCase):
+    def test_build_metadata_fields(self):
+        fields = build_metadata_fields(SAMPLE_VIDEO_PAYLOAD)
+        self.assertEqual(fields["video_id"], "88QBQSWtiNM")
+        self.assertEqual(fields["title"], "How To Sell Digital Products On Shopify (2026 Tutorial)")
+        self.assertEqual(fields["channel_title"], "How To Shopify")
+        self.assertEqual(fields["duration_seconds"], 311)
+        self.assertEqual(fields["view_count"], 1234567)
+        self.assertEqual(fields["tags"], ["shopify", "digital products"])
+        self.assertIsNotNone(fields["published_at"])
+
+    def test_missing_statistics_and_duration_default_to_zero(self):
+        fields = build_metadata_fields({"id": "88QBQSWtiNM", "snippet": {"title": "No stats"}})
+        self.assertEqual(fields["view_count"], 0)
+        self.assertEqual(fields["duration_seconds"], 0)
+        self.assertIsNone(fields["published_at"])
+
+
+@override_settings(YOUTUBE_DATA_API_KEY="")
+class MetadataAPITests(TestCase):
+    def test_missing_api_key(self):
+        with self.assertRaises(MetadataAPIError) as ctx:
+            fetch_video_metadata("88QBQSWtiNM")
+        self.assertIn("YOUTUBE_DATA_API_KEY", str(ctx.exception))
+
+    @override_settings(YOUTUBE_DATA_API_KEY="secret-key")
+    @patch("tools.youtube_tools.metadata_api.urllib.request.urlopen")
+    def test_success(self, mock_urlopen):
+        mock_urlopen.return_value = _mock_http_response({"items": [SAMPLE_VIDEO_PAYLOAD]})
+        item = fetch_video_metadata("88QBQSWtiNM")
+        self.assertEqual(item["id"], "88QBQSWtiNM")
+
+    @override_settings(YOUTUBE_DATA_API_KEY="secret-key")
+    @patch("tools.youtube_tools.metadata_api.urllib.request.urlopen")
+    def test_no_items_returns_error(self, mock_urlopen):
+        mock_urlopen.return_value = _mock_http_response({"items": []})
+        with self.assertRaises(MetadataAPIError) as ctx:
+            fetch_video_metadata("88QBQSWtiNM")
+        self.assertIn("No video found", str(ctx.exception))
+
+    @override_settings(YOUTUBE_DATA_API_KEY="secret-key")
+    @patch("tools.youtube_tools.metadata_api.urllib.request.urlopen")
+    def test_quota_exceeded(self, mock_urlopen):
+        import urllib.error
+
+        body = {"error": {"message": "Quota exceeded", "errors": [{"reason": "quotaExceeded"}]}}
+        mock_urlopen.side_effect = urllib.error.HTTPError(
+            "https://www.googleapis.com/youtube/v3/videos?key=secret-key",
+            403,
+            "Forbidden",
+            {},
+            io.BytesIO(json.dumps(body).encode("utf-8")),
+        )
+        with self.assertRaises(MetadataAPIError) as ctx:
+            fetch_video_metadata("88QBQSWtiNM")
+        message = str(ctx.exception)
+        self.assertIn("quota", message.lower())
+        self.assertNotIn("secret-key", message)
+
+
+class VideoMetadataFormTests(TestCase):
+    def test_extracts_video_id(self):
+        form = VideoMetadataFetchForm(data={"video_input": "https://youtu.be/88QBQSWtiNM"})
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data["video_input"], "88QBQSWtiNM")
+
+    def test_rejects_invalid_input(self):
+        form = VideoMetadataFetchForm(data={"video_input": "invalid-link"})
+        self.assertFalse(form.is_valid())
+        self.assertIn("video_input", form.errors)
+
+
+class YouTubeVideoMetadataModelTests(TestCase):
+    def setUp(self):
+        self.video = YouTubeVideoMetadata.objects.create(**build_metadata_fields(SAMPLE_VIDEO_PAYLOAD))
+
+    def test_stored_fields(self):
+        self.assertEqual(self.video.title, "How To Sell Digital Products On Shopify (2026 Tutorial)")
+        self.assertEqual(self.video.view_count, 1234567)
+        self.assertEqual(self.video.tags, ["shopify", "digital products"])
+
+    def test_formatted_properties(self):
+        self.assertEqual(self.video.formatted_duration, "05:11")
+        self.assertEqual(self.video.formatted_views, "1,234,567")
+        self.assertEqual(self.video.formatted_likes, "4,200")
+        self.assertEqual(self.video.formatted_comments, "310")
+        self.assertEqual(self.video.definition, "HD")
+        self.assertEqual(self.video.dimension, "2D")
+        self.assertTrue(self.video.has_captions)
+        self.assertEqual(self.video.tags_comma_separated, "shopify, digital products")
+        self.assertEqual(
+            self.video.best_thumbnail_url,
+            "https://i.ytimg.com/vi/88QBQSWtiNM/maxresdefault.jpg",
+        )
+
+    def test_thumbnail_fallback_and_missing_stats(self):
+        video = YouTubeVideoMetadata.objects.create(
+            video_id="abcdefghijk",
+            thumbnails={"medium": {"url": "https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg"}},
+            raw_data={},
+        )
+        self.assertEqual(video.best_thumbnail_url, "https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg")
+        self.assertEqual(video.like_count, 0)
+        self.assertEqual(video.formatted_likes, "0")
+
+
+class MetadataViewTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+
+    def test_index_get(self):
+        response = self.client.get(reverse("youtube_metadata:index"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "YouTube Video Metadata")
+        self.assertContains(response, "Get Metadata")
+
+    @patch("tools.youtube_tools.views.fetch_video_metadata")
+    def test_post_creates_record(self, mock_fetch):
+        mock_fetch.return_value = SAMPLE_VIDEO_PAYLOAD
+
+        response = self.client.post(
+            reverse("youtube_metadata:index"),
+            {"video_input": "https://www.youtube.com/watch?v=88QBQSWtiNM"},
+        )
+        self.assertEqual(response.status_code, 302)
+
+        record = YouTubeVideoMetadata.objects.get(video_id="88QBQSWtiNM")
+        self.assertRedirects(response, reverse("youtube_metadata:detail", kwargs={"pk": record.pk}))
+
+    @patch("tools.youtube_tools.views.fetch_video_metadata")
+    def test_cached_record_skips_api(self, mock_fetch):
+        record = YouTubeVideoMetadata.objects.create(**build_metadata_fields(SAMPLE_VIDEO_PAYLOAD))
+
+        response = self.client.post(
+            reverse("youtube_metadata:index"),
+            {"video_input": "88QBQSWtiNM"},
+        )
+        self.assertRedirects(response, reverse("youtube_metadata:detail", kwargs={"pk": record.pk}))
+        mock_fetch.assert_not_called()
+
+    @patch("tools.youtube_tools.views.fetch_video_metadata")
+    def test_force_refresh_updates_existing(self, mock_fetch):
+        record = YouTubeVideoMetadata.objects.create(video_id="88QBQSWtiNM", title="Old title")
+        mock_fetch.return_value = SAMPLE_VIDEO_PAYLOAD
+
+        response = self.client.post(
+            reverse("youtube_metadata:index"),
+            {"video_input": "88QBQSWtiNM", "force_refresh": "on"},
+        )
+        self.assertEqual(response.status_code, 302)
+        mock_fetch.assert_called_once()
+
+        record.refresh_from_db()
+        self.assertEqual(record.title, "How To Sell Digital Products On Shopify (2026 Tutorial)")
+        self.assertEqual(YouTubeVideoMetadata.objects.count(), 1)
+
+    @patch("tools.youtube_tools.views.fetch_video_metadata")
+    def test_post_api_error(self, mock_fetch):
+        mock_fetch.side_effect = MetadataAPIError("YouTube Data API quota exceeded for today.")
+
+        response = self.client.post(
+            reverse("youtube_metadata:index"),
+            {"video_input": "88QBQSWtiNM"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "quota exceeded")
+
+    def test_detail_view(self):
+        record = YouTubeVideoMetadata.objects.create(**build_metadata_fields(SAMPLE_VIDEO_PAYLOAD))
+
+        response = self.client.get(reverse("youtube_metadata:detail", kwargs={"pk": record.pk}))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "How To Sell Digital Products On Shopify")
+        self.assertContains(response, "Download Thumbnail")
+        self.assertContains(response, "Properties")
+        self.assertContains(response, "video_input=88QBQSWtiNM")
+
+    def test_delete_view(self):
+        record = YouTubeVideoMetadata.objects.create(video_id="88QBQSWtiNM", title="To Delete")
+
+        response = self.client.post(reverse("youtube_metadata:delete", kwargs={"pk": record.pk}))
+        self.assertRedirects(response, reverse("youtube_metadata:index"))
+        self.assertFalse(YouTubeVideoMetadata.objects.filter(pk=record.pk).exists())
+
+    def test_thumbnail_without_url_returns_404(self):
+        record = YouTubeVideoMetadata.objects.create(video_id="88QBQSWtiNM", thumbnails={})
+        response = self.client.get(reverse("youtube_metadata:thumbnail", kwargs={"pk": record.pk}))
+        self.assertEqual(response.status_code, 404)
+
+    @patch("tools.youtube_tools.views.urllib.request.urlopen")
+    def test_thumbnail_download(self, mock_urlopen):
+        record = YouTubeVideoMetadata.objects.create(**build_metadata_fields(SAMPLE_VIDEO_PAYLOAD))
+        image_response = MagicMock()
+        image_response.__enter__.return_value = image_response
+        image_response.__exit__.return_value = False
+        image_response.read.return_value = b"\xff\xd8\xff\xe0fake-jpeg"
+        image_response.headers.get.return_value = "image/jpeg"
+        mock_urlopen.return_value = image_response
+
+        response = self.client.get(reverse("youtube_metadata:thumbnail", kwargs={"pk": record.pk}))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/jpeg")
+        self.assertIn("attachment; filename=", response["Content-Disposition"])
+        self.assertTrue(response["Content-Disposition"].endswith('-thumbnail.jpg"'))
+

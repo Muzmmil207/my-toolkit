@@ -58,3 +58,8 @@ class TranscriptFetchForm(forms.Form):
                 "Please enter a valid YouTube URL (e.g. https://www.youtube.com/watch?v=...) or an 11-character video ID."
             )
         return video_id
+
+
+class VideoMetadataFetchForm(TranscriptFetchForm):
+    """Same input contract as the transcript form: URL/ID, optional key, force refresh."""
+

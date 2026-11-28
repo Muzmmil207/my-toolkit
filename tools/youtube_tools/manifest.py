@@ -10,5 +10,15 @@ YOUTUBE_TRANSCRIPT = ToolManifest(
     order=20,
 )
 
+YOUTUBE_METADATA = ToolManifest(
+    slug="youtube_metadata",
+    name="YouTube Video Metadata",
+    description="Fetch rich YouTube video metadata including title, description, tags, channel, duration, statistics, and high-res thumbnails.",
+    category="YouTube",
+    keywords=("youtube", "metadata", "video", "tags", "views", "thumbnail", "channel", "api"),
+    urlconf="tools.youtube_tools.metadata_urls",
+    order=21,
+)
+
 # Export all tools in this app
-TOOLS = [YOUTUBE_TRANSCRIPT]
+TOOLS = [YOUTUBE_TRANSCRIPT, YOUTUBE_METADATA]

@@ -1,0 +1,264 @@
+{% extends "base.html" %}
+
+{% block title %}{{ video.title|default:video.video_id }} — YouTube Video Metadata — my_toolkit{% endblock %}
+
+{% block breadcrumbs %}
+  <a href="{% url 'home' %}" class="hover:text-on-surface transition-colors">Workspace</a>
+  <span class="text-outline-variant">/</span>
+  <a href="{% url 'category_view' 'YouTube' %}" class="hover:text-on-surface transition-colors">YouTube</a>
+  <span class="text-outline-variant">/</span>
+  <a href="{% url 'youtube_metadata:index' %}" class="hover:text-on-surface transition-colors">YouTube Video Metadata</a>
+  <span class="text-outline-variant">/</span>
+  <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface font-semibold shadow-sm truncate max-w-xs">
+    <span class="truncate">{{ video.title|default:video.video_id }}</span>
+  </div>
+{% endblock %}
+
+{% block content %}
+<div class="w-full max-w-7xl mx-auto px-gutter-lg py-space-xl flex flex-col gap-space-lg">
+
+  <!-- Header Card -->
+  <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col gap-space-md">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md">
+      <div class="flex items-start gap-space-md min-w-0">
+        <div class="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0 shadow-sm">
+          <span class="material-symbols-outlined text-2xl">data_object</span>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight" title="{{ video.title }}">
+            {{ video.title|default:video.video_id }}
+          </h1>
+
+          <div class="flex items-center gap-x-space-md gap-y-1 flex-wrap mt-1">
+            {% if video.channel_title %}
+              <a href="https://www.youtube.com/channel/{{ video.channel_id }}" target="_blank" rel="noopener"
+                 class="flex items-center gap-1 font-body-sm text-body-sm text-on-surface-variant font-medium hover:text-primary transition-colors">
+                <span class="material-symbols-outlined text-base text-outline">account_circle</span>
+                <span>{{ video.channel_title }}</span>
+              </a>
+            {% endif %}
+
+            <div class="flex items-center gap-1 font-code-sm text-code-sm text-outline">
+              <span class="material-symbols-outlined text-base">tag</span>
+              <span>{{ video.video_id }}</span>
+            </div>
+
+            {% if video.published_at %}
+              <div class="flex items-center gap-1 font-body-sm text-body-sm text-outline">
+                <span class="material-symbols-outlined text-base">event</span>
+                <span>{{ video.published_at|date:"M j, Y" }}</span>
+              </div>
+            {% endif %}
+
+            {% if video.duration_seconds > 0 %}
+              <div class="flex items-center gap-1 font-body-sm text-body-sm text-outline">
+                <span class="material-symbols-outlined text-base">schedule</span>
+                <span>{{ video.formatted_duration }}</span>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-space-sm shrink-0 flex-wrap">
+        <a href="{% url 'youtube_metadata:index' %}"
+           class="h-9 px-3 rounded-lg border border-outline-variant/40 hover:bg-surface-container text-on-surface font-label-sm text-label-sm font-medium flex items-center gap-1.5 transition-colors">
+          <span class="material-symbols-outlined text-base">add</span>
+          <span>New Video</span>
+        </a>
+        <a href="{{ transcript_url }}"
+           class="h-9 px-3.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm text-label-sm font-medium rounded-lg border border-outline-variant/30 flex items-center gap-1.5 transition-colors">
+          <span class="material-symbols-outlined text-base">subtitles</span>
+          <span>Fetch Transcript</span>
+        </a>
+        <a href="https://www.youtube.com/watch?v={{ video.video_id }}" target="_blank" rel="noopener"
+           class="h-9 px-3.5 bg-primary hover:bg-primary-container text-on-primary font-label-sm text-label-sm font-medium rounded-lg shadow-sm flex items-center gap-1.5 transition-colors">
+          <span class="material-symbols-outlined text-base">play_arrow</span>
+          <span>Watch</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Stat Pills -->
+    <div class="flex items-center gap-space-sm flex-wrap pt-space-sm border-t border-outline-variant/20">
+      <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container">
+        <span class="material-symbols-outlined text-base text-outline">visibility</span>
+        <span class="font-label-md text-label-md text-on-surface font-semibold">{{ video.formatted_views }}</span>
+        <span class="font-body-sm text-body-sm text-on-surface-variant">views</span>
+      </div>
+      <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container">
+        <span class="material-symbols-outlined text-base text-outline">thumb_up</span>
+        <span class="font-label-md text-label-md text-on-surface font-semibold">{{ video.formatted_likes }}</span>
+        <span class="font-body-sm text-body-sm text-on-surface-variant">likes</span>
+      </div>
+      <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container">
+        <span class="material-symbols-outlined text-base text-outline">forum</span>
+        <span class="font-label-md text-label-md text-on-surface font-semibold">{{ video.formatted_comments }}</span>
+        <span class="font-body-sm text-body-sm text-on-surface-variant">comments</span>
+      </div>
+      {% if video.definition %}
+        <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container">
+          <span class="material-symbols-outlined text-base text-outline">high_quality</span>
+          <span class="font-label-md text-label-md text-on-surface font-semibold">{{ video.definition }}</span>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-space-lg items-start">
+
+    <!-- Left: Thumbnail + Properties -->
+    <div class="lg:col-span-2 flex flex-col gap-space-lg">
+      <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col gap-space-md">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline-sm text-headline-sm text-on-surface">Thumbnail</h2>
+          {% if video.best_thumbnail_url %}
+            <a href="{% url 'youtube_metadata:thumbnail' video.pk %}"
+               class="h-9 px-3.5 bg-primary hover:bg-primary-container text-on-primary font-label-sm text-label-sm font-medium rounded-lg shadow-sm flex items-center gap-1.5 transition-colors">
+              <span class="material-symbols-outlined text-base">download</span>
+              <span>Download Thumbnail</span>
+            </a>
+          {% endif %}
+        </div>
+
+        <div class="aspect-video rounded-lg overflow-hidden bg-surface-container flex items-center justify-center">
+          {% if video.best_thumbnail_url %}
+            <img src="{{ video.best_thumbnail_url }}" alt="Thumbnail for {{ video.title }}" class="w-full h-full object-cover">
+          {% else %}
+            <span class="material-symbols-outlined text-4xl text-outline">movie</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col gap-space-md">
+        <h2 class="font-headline-sm text-headline-sm text-on-surface">Properties</h2>
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-space-sm">
+          <div class="rounded-lg bg-surface-container-low p-space-md flex flex-col gap-0.5">
+            <span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Duration</span>
+            <span class="font-body-md text-body-md text-on-surface font-medium">{{ video.formatted_duration }}</span>
+          </div>
+          <div class="rounded-lg bg-surface-container-low p-space-md flex flex-col gap-0.5">
+            <span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Definition</span>
+            <span class="font-body-md text-body-md text-on-surface font-medium">{{ video.definition|default:"—" }}</span>
+          </div>
+          <div class="rounded-lg bg-surface-container-low p-space-md flex flex-col gap-0.5">
+            <span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Dimension</span>
+            <span class="font-body-md text-body-md text-on-surface font-medium">{{ video.dimension|default:"—" }}</span>
+          </div>
+          <div class="rounded-lg bg-surface-container-low p-space-md flex flex-col gap-0.5">
+            <span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Captions</span>
+            <span class="font-body-md text-body-md text-on-surface font-medium">
+              {% if video.has_captions %}Available{% else %}None{% endif %}
+            </span>
+          </div>
+          <div class="rounded-lg bg-surface-container-low p-space-md flex flex-col gap-0.5">
+            <span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Published</span>
+            <span class="font-body-md text-body-md text-on-surface font-medium">
+              {% if video.published_at %}{{ video.published_at|date:"M j, Y" }}{% else %}—{% endif %}
+            </span>
+          </div>
+          <div class="rounded-lg bg-surface-container-low p-space-md flex flex-col gap-0.5 min-w-0">
+            <span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Video ID</span>
+            <span class="font-code-sm text-code-sm text-on-surface font-medium truncate">{{ video.video_id }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Description + Tags -->
+    <div class="flex flex-col gap-space-lg">
+      <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col gap-space-sm">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="font-headline-sm text-headline-sm text-on-surface">Description</h2>
+          {% if video.description %}
+            <button type="button" data-copy-target="description-text"
+                    class="h-8 px-2.5 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm text-label-sm font-medium flex items-center gap-1 transition-colors">
+              <span class="material-symbols-outlined text-base">content_copy</span>
+              <span>Copy</span>
+            </button>
+          {% endif %}
+        </div>
+
+        {% if video.description %}
+          <div id="video-description" class="font-body-sm text-body-sm text-on-surface-variant whitespace-pre-line max-h-48 overflow-hidden transition-all">
+            {{ video.description }}
+          </div>
+          {% if video.description|length > 400 %}
+            <button type="button" id="description-toggle"
+                    class="self-start font-label-sm text-label-sm text-primary hover:underline">
+              Show more
+            </button>
+          {% endif %}
+        {% else %}
+          <p class="font-body-sm text-body-sm text-outline">No description provided.</p>
+        {% endif %}
+      </div>
+
+      <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col gap-space-sm">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="font-headline-sm text-headline-sm text-on-surface">Tags</h2>
+          {% if video.tags %}
+            <button type="button" data-copy-target="tags-text"
+                    class="h-8 px-2.5 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm text-label-sm font-medium flex items-center gap-1 transition-colors">
+              <span class="material-symbols-outlined text-base">content_copy</span>
+              <span>Copy All</span>
+            </button>
+          {% endif %}
+        </div>
+
+        {% if video.tags %}
+          <div class="flex flex-wrap gap-1.5">
+            {% for tag in video.tags %}
+              <span class="px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm">#{{ tag }}</span>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="font-body-sm text-body-sm text-outline">No tags on this video.</p>
+        {% endif %}
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{% if video.description %}<textarea id="description-text" class="hidden">{{ video.description }}</textarea>{% endif %}
+{% if video.tags %}<textarea id="tags-text" class="hidden">{{ video.tags_comma_separated }}</textarea>{% endif %}
+
+<script>
+  // Copy buttons (description, tags) using the same pattern as the transcript tool.
+  document.querySelectorAll('[data-copy-target]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const source = document.getElementById(btn.dataset.copyTarget);
+      if (!source) return;
+      try {
+        await navigator.clipboard.writeText(source.value.trim());
+        const icon = btn.querySelector('.material-symbols-outlined');
+        const label = btn.querySelector('span:last-child');
+        const originalIcon = icon.textContent;
+        const originalLabel = label.textContent;
+        icon.textContent = 'check';
+        icon.classList.add('text-emerald-500');
+        label.textContent = 'Copied!';
+        setTimeout(() => {
+          icon.textContent = originalIcon;
+          icon.classList.remove('text-emerald-500');
+          label.textContent = originalLabel;
+        }, 2000);
+      } catch (err) {
+        console.error('Clipboard copy failed:', err);
+      }
+    });
+  });
+
+  // Description expand / collapse.
+  const descriptionToggle = document.getElementById('description-toggle');
+  const descriptionBox = document.getElementById('video-description');
+  if (descriptionToggle && descriptionBox) {
+    descriptionToggle.addEventListener('click', () => {
+      const collapsed = descriptionBox.classList.toggle('max-h-48');
+      descriptionBox.classList.toggle('max-h-none', !collapsed);
+      descriptionToggle.textContent = collapsed ? 'Show more' : 'Show less';
+    });
+  }
+</script>
+{% endblock %}

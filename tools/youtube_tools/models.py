@@ -133,3 +133,93 @@ class YouTubeTranscript(models.Model):
         if cues:
             return " ".join(c["text"] for c in cues)
         return top_text
+
+
+class YouTubeVideoMetadata(models.Model):
+    """
+    Caches one YouTube Data API v3 videos.list item in SQLite for history
+    and offline re-viewing. Detailed fields are read from raw_data.
+    """
+    video_id = models.CharField(max_length=32, unique=True)
+    title = models.CharField(max_length=500, blank=True)
+    channel_title = models.CharField(max_length=255, blank=True)
+    channel_id = models.CharField(max_length=100, blank=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+    duration_seconds = models.PositiveIntegerField(default=0)
+    view_count = models.BigIntegerField(default=0)
+    tags = models.JSONField(default=list, blank=True)
+    thumbnails = models.JSONField(default=dict, blank=True)
+    description = models.TextField(blank=True)
+    raw_data = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Full videos.list item returned by the YouTube Data API",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "YouTube Video Metadata"
+        verbose_name_plural = "YouTube Video Metadata"
+
+    def __str__(self) -> str:
+        return self.title or self.video_id
+
+    def get_absolute_url(self) -> str:
+        return reverse("youtube_metadata:detail", kwargs={"pk": self.pk})
+
+    @property
+    def formatted_duration(self) -> str:
+        return format_seconds_to_timestamp(self.duration_seconds)
+
+    @property
+    def tags_comma_separated(self) -> str:
+        return ", ".join(self.tags or [])
+
+    @property
+    def best_thumbnail_url(self) -> str:
+        thumbnails = self.thumbnails or {}
+        for size in ("maxres", "standard", "high", "medium", "default"):
+            url = (thumbnails.get(size) or {}).get("url")
+            if url:
+                return url
+        return ""
+
+    @property
+    def formatted_views(self) -> str:
+        return f"{self.view_count:,}"
+
+    def _stat(self, name: str) -> int:
+        try:
+            return int((self.raw_data.get("statistics") or {}).get(name) or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    @property
+    def like_count(self) -> int:
+        return self._stat("likeCount")
+
+    @property
+    def comment_count(self) -> int:
+        return self._stat("commentCount")
+
+    @property
+    def formatted_likes(self) -> str:
+        return f"{self.like_count:,}"
+
+    @property
+    def formatted_comments(self) -> str:
+        return f"{self.comment_count:,}"
+
+    @property
+    def definition(self) -> str:
+        return ((self.raw_data.get("contentDetails") or {}).get("definition") or "").upper()
+
+    @property
+    def dimension(self) -> str:
+        return ((self.raw_data.get("contentDetails") or {}).get("dimension") or "").upper()
+
+    @property
+    def has_captions(self) -> bool:
+        return (self.raw_data.get("contentDetails") or {}).get("caption") == "true"
