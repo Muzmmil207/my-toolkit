@@ -1705,6 +1705,10 @@ main > :first-child {
   resize: vertical;
 }
 
+.resize {
+  resize: both;
+}
+
 .list-decimal {
   list-style-type: decimal;
 }
@@ -2184,6 +2188,10 @@ main > :first-child {
   background-color: rgb(var(--surface-container-low) / var(--tw-bg-opacity, 1));
 }
 
+.bg-surface-container-low\/40 {
+  background-color: rgb(var(--surface-container-low) / 0.4);
+}
+
 .bg-surface-container-low\/50 {
   background-color: rgb(var(--surface-container-low) / 0.5);
 }
@@ -2227,6 +2235,11 @@ main > :first-child {
 
 .bg-yellow-200\/50 {
   background-color: rgb(254 240 138 / 0.5);
+}
+
+.object-contain {
+  -o-object-fit: contain;
+     object-fit: contain;
 }
 
 .object-cover {

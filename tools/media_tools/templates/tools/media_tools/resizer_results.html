@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+
+{% block title %}Resize Results — my_toolkit{% endblock %}
+
+{% block breadcrumbs %}
+  <a href="{% url 'home' %}" class="hover:text-on-surface transition-colors">Workspace</a>
+  <span class="text-outline-variant">/</span>
+  <a href="{% url 'category_view' 'Media' %}" class="hover:text-on-surface transition-colors">Media</a>
+  <span class="text-outline-variant">/</span>
+  <a href="{% url 'image_tools:index' %}" class="hover:text-on-surface transition-colors">Image Resizer</a>
+  <span class="text-outline-variant">/</span>
+  <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface font-semibold shadow-sm">
+    <span>Results</span>
+  </div>
+{% endblock %}
+
+{% block content %}
+<div class="w-full max-w-7xl mx-auto px-gutter-lg py-space-xl flex flex-col gap-space-lg">
+
+  <!-- Header -->
+  <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col gap-space-md">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md">
+      <div class="flex items-start gap-space-md min-w-0">
+        <div class="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0 shadow-sm">
+          <span class="material-symbols-outlined text-2xl">check_circle</span>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Resize complete</h1>
+          <p class="font-body-md text-body-md text-on-surface-variant mt-0.5">
+            {{ count }} image{{ count|pluralize }} processed and ready to download.
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-space-sm shrink-0 flex-wrap">
+        <a href="{% url 'image_tools:index' %}"
+           class="h-9 px-3 rounded-lg border border-outline-variant/40 hover:bg-surface-container text-on-surface font-label-sm text-label-sm font-medium flex items-center gap-1.5 transition-colors">
+          <span class="material-symbols-outlined text-base">add</span>
+          <span>Resize more</span>
+        </a>
+        <a href="{% url 'image_tools:zip' token %}"
+           class="h-9 px-3.5 bg-primary hover:bg-primary-container text-on-primary font-label-sm text-label-sm font-medium rounded-lg shadow-sm flex items-center gap-1.5 transition-colors">
+          <span class="material-symbols-outlined text-base">folder_zip</span>
+          <span>Download ZIP</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Summary Pills -->
+    <div class="flex items-center gap-space-sm flex-wrap pt-space-sm border-t border-outline-variant/20">
+      <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container">
+        <span class="material-symbols-outlined text-base text-outline">upload</span>
+        <span class="font-label-md text-label-md text-on-surface font-semibold">{{ total_original_display }}</span>
+        <span class="font-body-sm text-body-sm text-on-surface-variant">in</span>
+      </div>
+      <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container">
+        <span class="material-symbols-outlined text-base text-outline">download</span>
+        <span class="font-label-md text-label-md text-on-surface font-semibold">{{ total_output_display }}</span>
+        <span class="font-body-sm text-body-sm text-on-surface-variant">out</span>
+      </div>
+      <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700">
+        <span class="material-symbols-outlined text-base">savings</span>
+        <span class="font-label-md text-label-md font-semibold">{{ saved_display }} saved</span>
+        {% if saved_percent > 0 %}<span class="font-body-sm text-body-sm">({{ saved_percent }}%)</span>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Failures -->
+  {% if failures %}
+    <div class="rounded-xl bg-error-container/40 border border-error/30 p-space-md flex items-start gap-space-sm text-on-error-container">
+      <span class="material-symbols-outlined text-error text-xl shrink-0 mt-0.5">warning</span>
+      <div class="flex flex-col gap-0.5">
+        <p class="font-label-md text-label-md font-semibold text-error">{{ failures|length }} file{{ failures|length|pluralize }} could not be processed</p>
+        {% for failure in failures %}
+          <p class="font-body-sm text-body-sm text-on-surface-variant">{{ failure.name }}: {{ failure.error }}</p>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- Results Grid -->
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-space-md">
+    {% for card in cards %}
+      <div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm border border-outline-variant/30 flex flex-col gap-space-sm">
+        <div class="aspect-video rounded-lg overflow-hidden bg-surface-container flex items-center justify-center">
+          <img src="{% url 'image_tools:file' token card.index %}" alt="{{ card.filename }}" loading="lazy" class="w-full h-full object-contain">
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-body-sm text-body-sm text-on-surface font-medium truncate" title="{{ card.original_name }}">{{ card.original_name }}</span>
+          <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-surface-container text-on-surface-variant">{{ card.format }}</span>
+        </div>
+
+        <div class="flex items-center gap-3 font-code-sm text-code-sm text-outline">
+          <span class="flex items-center gap-1">
+            <span class="material-symbols-outlined text-xs">aspect_ratio</span>
+            {{ card.width }} × {{ card.height }}
+          </span>
+          <span class="flex items-center gap-1">
+            <span class="material-symbols-outlined text-xs">weight</span>
+            {{ card.output_size_display }}
+          </span>
+        </div>
+
+        <div class="pt-space-sm border-t border-outline-variant/20 flex items-center justify-between gap-2">
+          <span class="font-body-sm text-[12px] text-outline">was {{ card.original_size_display }}</span>
+          <a href="{% url 'image_tools:file' token card.index %}?download=1"
+             class="px-3 py-1 rounded-lg bg-surface-container-high hover:bg-primary hover:text-on-primary text-on-surface font-label-sm text-label-sm font-semibold transition-colors flex items-center gap-1">
+            <span class="material-symbols-outlined text-xs">download</span>
+            <span>Download</span>
+          </a>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  <p class="font-body-sm text-body-sm text-outline flex items-center gap-1.5">
+    <span class="material-symbols-outlined text-sm">photo_library</span>
+    <span>Saved to your local gallery — reopen this batch anytime from the Image Resizer page.</span>
+  </p>
+
+</div>
+{% endblock %}

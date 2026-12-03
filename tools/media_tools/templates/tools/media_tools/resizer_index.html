@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+
+{% block title %}Image Resizer — my_toolkit{% endblock %}
+
+{% block breadcrumbs %}
+  <a href="{% url 'home' %}" class="hover:text-on-surface transition-colors">Workspace</a>
+  <span class="text-outline-variant">/</span>
+  <a href="{% url 'category_view' 'Media' %}" class="hover:text-on-surface transition-colors">Media</a>
+  <span class="text-outline-variant">/</span>
+  <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface font-semibold shadow-sm">
+    <span>Image Resizer</span>
+  </div>
+{% endblock %}
+
+{% block content %}
+<div class="w-full max-w-7xl mx-auto px-gutter-lg py-space-xl flex flex-col gap-space-xl">
+
+  <!-- Tool Header -->
+  <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+    <div class="flex items-start md:items-center gap-space-md">
+      <div class="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0 shadow-sm">
+        <span class="material-symbols-outlined text-2xl">photo_size_select_large</span>
+      </div>
+      <div class="flex flex-col">
+        <div class="flex items-center gap-space-sm flex-wrap">
+          <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Image Resizer</h1>
+          <div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-label-sm text-label-sm font-medium">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span>Offline Processing Ready</span>
+          </div>
+        </div>
+        <p class="font-body-md text-body-md text-on-surface-variant mt-0.5 max-w-2xl">
+          Resize and convert images in batches with Pillow. Files are processed on this machine, never uploaded to a third party.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Errors -->
+  {% if form.non_field_errors %}
+    <div class="rounded-xl bg-error-container/40 border border-error/30 p-space-md flex items-start gap-space-sm text-on-error-container">
+      <span class="material-symbols-outlined text-error text-xl shrink-0 mt-0.5">error</span>
+      <div class="flex flex-col gap-0.5">
+        <p class="font-label-md text-label-md font-semibold text-error">Could not resize images</p>
+        {% for error in form.non_field_errors %}
+          <p class="font-body-md text-body-md text-on-surface-variant">{{ error }}</p>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  {% if form.images.errors %}
+    <div class="rounded-xl bg-error-container/40 border border-error/30 p-space-md flex items-start gap-space-sm text-on-error-container">
+      <span class="material-symbols-outlined text-error text-xl shrink-0 mt-0.5">warning</span>
+      <div class="flex flex-col gap-0.5">
+        <p class="font-label-md text-label-md font-semibold text-error">Invalid files</p>
+        {% for error in form.images.errors %}
+          <p class="font-body-md text-body-md text-on-surface-variant">{{ error }}</p>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- Upload Form -->
+  <div class="rounded-xl bg-surface-container-lowest p-space-xl shadow-sm border border-outline-variant/30 flex flex-col gap-space-lg">
+    <div class="flex flex-col gap-1">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Choose Images</h2>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">
+        Select one or more images. Each file is resized independently with the same settings.
+      </p>
+    </div>
+
+    <form method="POST" enctype="multipart/form-data" class="flex flex-col gap-space-lg" id="resize-form">
+      {% csrf_token %}
+
+      <div class="flex flex-col gap-1">
+        <label for="{{ form.images.id_for_label }}" class="font-label-sm text-label-sm text-on-surface font-medium">
+          Images
+        </label>
+        <div class="rounded-lg border-2 border-dashed border-outline-variant/50 bg-surface-container-low/40 p-space-lg flex flex-col gap-space-sm">
+          {{ form.images }}
+          <p id="file-summary" class="font-body-sm text-body-sm text-on-surface-variant">
+            No files selected. Up to 20 images, 15 MB each.
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-space-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
+          <div class="flex flex-col gap-1">
+            <label for="{{ form.width.id_for_label }}" class="font-label-sm text-label-sm text-on-surface font-medium">
+              Width (px)
+            </label>
+            {{ form.width }}
+            {% for error in form.width.errors %}
+              <p class="font-body-sm text-body-sm text-error">{{ error }}</p>
+            {% endfor %}
+          </div>
+          <div class="flex flex-col gap-1">
+            <label for="{{ form.height.id_for_label }}" class="font-label-sm text-label-sm text-on-surface font-medium">
+              Height (px)
+            </label>
+            {{ form.height }}
+            {% for error in form.height.errors %}
+              <p class="font-body-sm text-body-sm text-error">{{ error }}</p>
+            {% endfor %}
+          </div>
+        </div>
+        <p class="font-body-sm text-body-sm text-on-surface-variant">
+          Leave one field empty to derive it from the aspect ratio. Images are fitted inside the box, not stretched.
+        </p>
+      </div>
+
+      <div class="flex flex-col gap-2.5">
+        <div class="flex items-center gap-2.5">
+          {{ form.keep_aspect }}
+          <label for="{{ form.keep_aspect.id_for_label }}" class="font-body-sm text-body-sm text-on-surface cursor-pointer select-none">
+            Keep aspect ratio (turn off to stretch to the exact width and height)
+          </label>
+        </div>
+        <div class="flex items-center gap-2.5">
+          {{ form.allow_upscale }}
+          <label for="{{ form.allow_upscale.id_for_label }}" class="font-body-sm text-body-sm text-on-surface cursor-pointer select-none">
+            Allow upscaling (enlarge images smaller than the target)
+          </label>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
+        <div class="flex flex-col gap-1">
+          <label for="{{ form.output_format.id_for_label }}" class="font-label-sm text-label-sm text-on-surface font-medium">
+            Output format
+          </label>
+          {{ form.output_format }}
+          {% for error in form.output_format.errors %}
+            <p class="font-body-sm text-body-sm text-error">{{ error }}</p>
+          {% endfor %}
+        </div>
+        <div class="flex flex-col gap-1">
+          <label for="{{ form.quality.id_for_label }}" class="font-label-sm text-label-sm text-on-surface font-medium">
+            Quality (1–100)
+          </label>
+          {{ form.quality }}
+          <p class="font-body-sm text-body-sm text-on-surface-variant">Applies to JPEG and WebP only.</p>
+          {% for error in form.quality.errors %}
+            <p class="font-body-sm text-body-sm text-error">{{ error }}</p>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="pt-space-sm border-t border-outline-variant/20 flex items-center justify-end">
+        <button
+          type="submit"
+          id="resize-submit"
+          class="h-11 px-space-xl bg-primary hover:bg-primary-container text-on-primary font-label-md text-label-md rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2"
+        >
+          <span class="material-symbols-outlined text-base" id="resize-submit-icon">compress</span>
+          <span id="resize-submit-text">Resize Images</span>
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Limits -->
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-space-md">
+    <div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm border border-outline-variant/30 flex flex-col gap-1">
+      <div class="flex items-center gap-2 text-on-surface font-label-md text-label-md font-semibold">
+        <span class="material-symbols-outlined text-base text-primary">image</span>
+        <span>Supported formats</span>
+      </div>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">JPG, PNG, WebP, BMP, TIFF. Output as JPEG, PNG, or WebP.</p>
+    </div>
+    <div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm border border-outline-variant/30 flex flex-col gap-1">
+      <div class="flex items-center gap-2 text-on-surface font-label-md text-label-md font-semibold">
+        <span class="material-symbols-outlined text-base text-primary">rule</span>
+        <span>Limits</span>
+      </div>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">20 images per run, 15 MB each, target size up to 10000 px.</p>
+    </div>
+    <div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm border border-outline-variant/30 flex flex-col gap-1">
+      <div class="flex items-center gap-2 text-on-surface font-label-md text-label-md font-semibold">
+        <span class="material-symbols-outlined text-base text-primary">photo_library</span>
+        <span>Library</span>
+      </div>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">Every batch is saved to your local media library and stays there until you remove it.</p>
+    </div>
+  </div>
+
+  <!-- Gallery -->
+  {% if gallery %}
+    <div class="flex flex-col gap-space-md">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-outline text-xl">photo_library</span>
+          <h2 class="font-headline-sm text-headline-sm text-on-surface">Gallery</h2>
+        </div>
+        <span class="font-body-sm text-body-sm text-on-surface-variant">Saved batches — click one to reopen</span>
+      </div>
+
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-space-md">
+        {% for run in gallery %}
+          <a href="{% url 'image_tools:detail' run.token %}"
+             class="group rounded-xl bg-surface-container-lowest shadow-sm border border-outline-variant/30 overflow-hidden hover:border-primary/50 transition-all">
+            <div class="aspect-video bg-surface-container flex items-center justify-center overflow-hidden">
+              <img src="{% url 'image_tools:file' run.token run.preview_index %}" alt=""
+                   loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform">
+            </div>
+            <div class="p-space-sm flex flex-col gap-0.5">
+              <span class="font-label-md text-label-md text-on-surface font-semibold truncate" title="{{ run.filename }}">{{ run.filename }}</span>
+              <span class="font-body-sm text-[12px] text-outline">{{ run.count }} image{{ run.count|pluralize }} · {{ run.output_size_display }}</span>
+              <span class="font-body-sm text-[12px] text-outline">{{ run.created_display }}</span>
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+</div>
+
+<script>
+  const fileInput = document.getElementById('{{ form.images.id_for_label }}');
+  const fileSummary = document.getElementById('file-summary');
+  const resizeForm = document.getElementById('resize-form');
+  const resizeButton = document.getElementById('resize-submit');
+  const resizeButtonText = document.getElementById('resize-submit-text');
+  const resizeButtonIcon = document.getElementById('resize-submit-icon');
+
+  if (fileInput && fileSummary) {
+    fileInput.addEventListener('change', () => {
+      const files = Array.from(fileInput.files || []);
+      if (!files.length) {
+        fileSummary.textContent = 'No files selected. Up to 20 images, 15 MB each.';
+        return;
+      }
+      const names = files.map(file => file.name).join(', ');
+      fileSummary.textContent = `${files.length} file(s) selected: ${names}`;
+    });
+  }
+
+  if (resizeForm && resizeButton) {
+    resizeForm.addEventListener('submit', () => {
+      resizeButton.disabled = true;
+      resizeButton.classList.add('opacity-75', 'cursor-wait');
+      resizeButtonText.textContent = 'Resizing...';
+      resizeButtonIcon.textContent = 'progress_activity';
+      resizeButtonIcon.classList.add('animate-spin');
+    });
+  }
+</script>
+{% endblock %}

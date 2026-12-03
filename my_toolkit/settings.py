@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     # Tool apps
     'tools.audio_tools.apps.AudioToolsConfig',
     'tools.youtube_tools.apps.YoutubeToolsConfig',
+    'tools.media_tools.apps.MediaToolsConfig',
     'tools.tts_tools.apps.TtsToolsConfig',
     'tools.text_tools.apps.TextToolsConfig',
 ]
@@ -189,6 +190,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 TOOL_MANIFESTS: list[str] = [
     'tools.audio_tools.manifest:TOOLS',
     'tools.youtube_tools.manifest:TOOLS',
+    'tools.media_tools.manifest:TOOLS',
     'tools.tts_tools.manifest:TOOLS',
     'tools.text_tools.manifest:TOOLS',
 ]
