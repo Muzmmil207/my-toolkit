@@ -3,26 +3,32 @@ import urllib.error
 import urllib.request
 
 from django.contrib import messages
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import FileResponse, Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from .api_client import TranscriptAPIError, fetch_transcript_from_api
+from .downloader import (
+    DownloadError,
+    delete_stored_file,
+    download_video,
+    resolve_stored_file,
+)
 from .export_utils import (
     generate_json_export,
     generate_srt,
     generate_txt,
     generate_vtt,
 )
-from .forms import TranscriptFetchForm, VideoMetadataFetchForm
+from .forms import TranscriptFetchForm, VideoMetadataFetchForm, YouTubeDownloadForm
 from .metadata_api import (
     MetadataAPIError,
     build_metadata_fields,
     fetch_video_metadata,
     get_default_api_key,
 )
-from .models import YouTubeTranscript, YouTubeVideoMetadata
+from .models import YouTubeDownload, YouTubeTranscript, YouTubeVideoMetadata
 
 
 def sanitize_filename(name: str) -> str:
@@ -283,3 +289,62 @@ def metadata_delete(request: HttpRequest, pk: int) -> HttpResponse:
     video.delete()
     messages.success(request, f"Metadata for '{title}' was removed from history.")
     return redirect("youtube_metadata:index")
+
+
+def downloader_index(request: HttpRequest) -> HttpResponse:
+    """Paste a YouTube link, download it locally, and list recent downloads."""
+    error_message = None
+
+    if request.method == "POST":
+        form = YouTubeDownloadForm(request.POST)
+        if form.is_valid():
+            try:
+                result = download_video(
+                    video_id=form.cleaned_data["video_input"],
+                    mode=form.cleaned_data["mode"],
+                    quality=form.cleaned_data.get("quality") or "720",
+                )
+                record = YouTubeDownload.objects.create(**result)
+                return redirect(f"{reverse('youtube_downloader:index')}?new={record.pk}")
+            except DownloadError as exc:
+                error_message = str(exc)
+    else:
+        form = YouTubeDownloadForm(initial={"video_input": request.GET.get("video_input", "")})
+
+    new_id = request.GET.get("new", "")
+    new_download = None
+    if new_id.isdigit():
+        new_download = YouTubeDownload.objects.filter(pk=int(new_id)).first()
+
+    return render(
+        request,
+        "tools/youtube_tools/downloader_index.html",
+        {
+            "form": form,
+            "recent_downloads": YouTubeDownload.objects.all()[:15],
+            "new_download": new_download,
+            "error_message": error_message,
+        },
+    )
+
+
+def downloader_file(request: HttpRequest, pk: int) -> HttpResponse:
+    """Streams a completed download as an attachment."""
+    record = get_object_or_404(YouTubeDownload, pk=pk)
+    try:
+        path = resolve_stored_file(record.file_path)
+    except FileNotFoundError:
+        raise Http404("The downloaded file is no longer on disk.")
+
+    return FileResponse(open(path, "rb"), as_attachment=True, filename=path.name)
+
+
+@require_POST
+def downloader_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    """Deletes the downloaded file from disk and its history record."""
+    record = get_object_or_404(YouTubeDownload, pk=pk)
+    title = record.title or record.video_id
+    delete_stored_file(record.file_path)
+    record.delete()
+    messages.success(request, f"Download '{title}' was removed.")
+    return redirect("youtube_downloader:index")

@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+
+{% block title %}YouTube Video Downloader — my_toolkit{% endblock %}
+
+{% block breadcrumbs %}
+  <a href="{% url 'home' %}" class="hover:text-on-surface transition-colors">Workspace</a>
+  <span class="text-outline-variant">/</span>
+  <a href="{% url 'category_view' 'YouTube' %}" class="hover:text-on-surface transition-colors">YouTube</a>
+  <span class="text-outline-variant">/</span>
+  <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface font-semibold shadow-sm">
+    <span>YouTube Video Downloader</span>
+  </div>
+{% endblock %}
+
+{% block content %}
+<div class="w-full max-w-7xl mx-auto px-gutter-lg py-space-xl flex flex-col gap-space-xl">
+
+  <!-- Tool Header -->
+  <div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-outline-variant/30 flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+    <div class="flex items-start md:items-center gap-space-md">
+      <div class="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0 shadow-sm">
+        <span class="material-symbols-outlined text-2xl">download</span>
+      </div>
+      <div class="flex flex-col">
+        <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">YouTube Video Downloader</h1>
+        <p class="font-body-md text-body-md text-on-surface-variant mt-0.5 max-w-2xl">
+          Download a video as MP4 or extract its audio as MP3. Files are saved locally under
+          <code class="font-code-sm text-code-sm bg-surface-container px-1 py-0.5 rounded">data/media/youtube_downloads/</code>.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  {% if error_message %}
+    <div class="rounded-xl bg-error-container/40 border border-error/30 p-space-md flex items-start gap-space-sm text-on-error-container">
+      <span class="material-symbols-outlined text-error text-xl shrink-0 mt-0.5">error</span>
+      <div class="flex flex-col gap-0.5">
+        <p class="font-label-md text-label-md font-semibold text-error">Download failed</p>
+        <p class="font-body-md text-body-md text-on-surface-variant">{{ error_message }}</p>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if new_download %}
+    <div class="rounded-xl bg-emerald-50/60 border border-emerald-300/50 p-space-md flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+      <div class="flex items-start gap-space-sm">
+        <span class="material-symbols-outlined text-emerald-600 text-xl shrink-0 mt-0.5">check_circle</span>
+        <div class="flex flex-col gap-0.5 min-w-0">
+          <p class="font-label-md text-label-md font-semibold text-emerald-800">Download complete</p>
+          <p class="font-body-md text-body-md text-on-surface-variant truncate">{{ new_download.title }}</p>
+        </div>
+      </div>
+      <a href="{% url 'youtube_downloader:file' new_download.pk %}"
+         class="h-10 px-space-lg bg-emerald-600 hover:bg-emerald-700 text-white font-label-md text-label-md rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2 shrink-0">
+        <span class="material-symbols-outlined text-base">save_alt</span>
+        <span>Save file</span>
+      </a>
+    </div>
+  {% endif %}
+
+  {% if form.video_input.errors or form.mode.errors or form.quality.errors %}
+    <div class="rounded-xl bg-error-container/40 border border-error/30 p-space-md flex items-start gap-space-sm text-on-error-container">
+      <span class="material-symbols-outlined text-error text-xl shrink-0 mt-0.5">warning</span>
+      <div class="flex flex-col gap-0.5">
+        <p class="font-label-md text-label-md font-semibold text-error">Invalid input</p>
+        {% for error in form.video_input.errors %}<p class="font-body-md text-body-md text-on-surface-variant">{{ error }}</p>{% endfor %}
+        {% for error in form.mode.errors %}<p class="font-body-md text-body-md text-on-surface-variant">{{ error }}</p>{% endfor %}
+        {% for error in form.quality.errors %}<p class="font-body-md text-body-md text-on-surface-variant">{{ error }}</p>{% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- Download Form -->
+  <div class="rounded-xl bg-surface-container-lowest p-space-xl shadow-sm border border-outline-variant/30 flex flex-col gap-space-lg">
+    <div class="flex flex-col gap-1">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Download a video</h2>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">
+        Paste a watch, youtu.be, Shorts, or embed link. Playlists are ignored; only the single video is downloaded.
+      </p>
+    </div>
+
+    <form method="POST" class="flex flex-col gap-space-md" id="download-form" autocomplete="off">
+      {% csrf_token %}
+
+      <div class="flex flex-col sm:flex-row gap-space-sm items-stretch">
+        <div class="flex-1">{{ form.video_input }}</div>
+        <button type="submit" id="download-submit"
+                class="h-11 px-space-xl bg-primary hover:bg-primary-container text-on-primary font-label-md text-label-md rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2 shrink-0">
+          <span class="material-symbols-outlined text-base" id="download-icon">download</span>
+          <span id="download-text">Download</span>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
+        <div class="flex flex-col gap-1">
+          <label for="{{ form.mode.id_for_label }}" class="font-label-sm text-label-sm text-on-surface font-medium">Format</label>
+          {{ form.mode }}
+        </div>
+        <div class="flex flex-col gap-1">
+          <label for="{{ form.quality.id_for_label }}" class="font-label-sm text-label-sm text-on-surface font-medium">Video quality</label>
+          {{ form.quality }}
+          <p class="font-body-sm text-body-sm text-outline">Ignored when downloading audio (MP3 at 192 kbps).</p>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <!-- Recent Downloads -->
+  <div class="flex flex-col gap-space-md">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-outline text-xl">history</span>
+        <h2 class="font-headline-sm text-headline-sm text-on-surface">Recent downloads</h2>
+      </div>
+      <span class="font-body-sm text-body-sm text-on-surface-variant">Files stay on this machine</span>
+    </div>
+
+    {% if recent_downloads %}
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-space-md">
+        {% for item in recent_downloads %}
+          <div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm border border-outline-variant/30 hover:border-primary/50 transition-all flex flex-col justify-between gap-space-md group">
+            <div class="flex flex-col gap-2">
+              <div class="aspect-video rounded-lg overflow-hidden bg-surface-container flex items-center justify-center">
+                {% if item.thumbnail_url %}
+                  <img src="{{ item.thumbnail_url }}" alt="" loading="lazy" class="w-full h-full object-cover">
+                {% else %}
+                  <span class="material-symbols-outlined text-3xl text-outline">movie</span>
+                {% endif %}
+              </div>
+
+              <div class="flex items-center justify-between gap-2">
+                <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-surface-container text-on-surface-variant uppercase">
+                  {{ item.get_mode_display }}{% if item.quality %} · {{ item.quality }}{% endif %}
+                </span>
+                {% if item.duration_seconds > 0 %}
+                  <span class="font-code-sm text-code-sm text-outline flex items-center gap-1">
+                    <span class="material-symbols-outlined text-xs">schedule</span>
+                    {{ item.formatted_duration }}
+                  </span>
+                {% endif %}
+              </div>
+
+              <a href="{{ item.webpage_url }}" target="_blank" rel="noopener noreferrer"
+                 class="font-headline-sm text-body-lg font-semibold text-on-surface group-hover:text-primary transition-colors line-clamp-2">
+                {{ item.title|default:item.video_id }}
+              </a>
+
+              {% if item.channel %}
+                <p class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sm text-outline">account_circle</span>
+                  <span class="truncate">{{ item.channel }}</span>
+                </p>
+              {% endif %}
+
+              <p class="font-body-sm text-body-sm text-outline flex items-center gap-1">
+                <span class="material-symbols-outlined text-sm">hard_drive</span>
+                <span>{{ item.formatted_size }}</span>
+              </p>
+            </div>
+
+            <div class="pt-space-sm border-t border-outline-variant/20 flex items-center justify-between gap-2">
+              <span class="font-body-sm text-[12px] text-outline">{{ item.created_at|date:"M j, Y" }}</span>
+              <div class="flex items-center gap-2">
+                <form action="{% url 'youtube_downloader:delete' item.pk %}" method="POST"
+                      onsubmit="return confirm('Delete this file from disk and history?');" class="inline">
+                  {% csrf_token %}
+                  <button type="submit" class="p-1 text-outline hover:text-error transition-colors rounded" title="Delete file">
+                    <span class="material-symbols-outlined text-base">delete</span>
+                  </button>
+                </form>
+                <a href="{% url 'youtube_downloader:file' item.pk %}"
+                   class="px-3 py-1 rounded-lg bg-surface-container-high hover:bg-primary hover:text-on-primary text-on-surface font-label-sm text-label-sm font-semibold transition-colors flex items-center gap-1">
+                  <span class="material-symbols-outlined text-xs">save_alt</span>
+                  <span>Save</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="rounded-xl bg-surface-container-lowest p-space-xl shadow-sm border border-outline-variant/30 flex flex-col items-center justify-center text-center gap-space-sm py-12">
+        <div class="w-12 h-12 rounded-full bg-surface-container flex items-center justify-center text-outline">
+          <span class="material-symbols-outlined text-2xl">download_for_offline</span>
+        </div>
+        <div class="flex flex-col gap-1 max-w-sm">
+          <h3 class="font-headline-sm text-headline-sm text-on-surface">No downloads yet</h3>
+          <p class="font-body-sm text-body-sm text-on-surface-variant">
+            Paste a YouTube link above. Downloads are saved locally and listed here.
+          </p>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+</div>
+
+<script>
+  const downloadForm = document.getElementById('download-form');
+  const downloadBtn = document.getElementById('download-submit');
+  const downloadText = document.getElementById('download-text');
+  const downloadIcon = document.getElementById('download-icon');
+  const modeSelect = document.getElementById('{{ form.mode.id_for_label }}');
+  const qualitySelect = document.getElementById('{{ form.quality.id_for_label }}');
+
+  function syncQualityState() {
+    if (!modeSelect || !qualitySelect) return;
+    const isAudio = modeSelect.value === 'audio';
+    qualitySelect.disabled = isAudio;
+    qualitySelect.classList.toggle('opacity-50', isAudio);
+  }
+
+  if (modeSelect) {
+    modeSelect.addEventListener('change', syncQualityState);
+    syncQualityState();
+  }
+
+  if (downloadForm && downloadBtn) {
+    downloadForm.addEventListener('submit', () => {
+      downloadBtn.disabled = true;
+      downloadBtn.classList.add('opacity-75', 'cursor-wait');
+      downloadText.textContent = 'Downloading...';
+      downloadIcon.textContent = 'progress_activity';
+      downloadIcon.classList.add('animate-spin');
+    });
+  }
+</script>
+{% endblock %}

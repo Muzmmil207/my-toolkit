@@ -12,6 +12,13 @@ This Django app provides utilities for YouTube media and data workflows in `my_t
 - **Category**: `YouTube`
 - **Description**: Fetch timed captions and dialogue transcripts from any YouTube video URL or ID. Includes real-time search, chapter navigation, continuous reading view, and multi-format exports.
 
+### YouTube Video Downloader
+- **Slug**: `youtube_downloader`
+- **URL Path**: `/tools/youtube_downloader/`
+- **Category**: `YouTube`
+- **Description**: Download a single YouTube video as MP4 (up to 1080p) or extract audio as MP3. Files are stored in `data/media/youtube_downloads/` and listed in a local history you can re-download or delete.
+- **Requirements**: `yt-dlp` (declared in `pyproject.toml`) and `ffmpeg` on `PATH` for merging video/audio and MP3 conversion. Run `uv sync` after pulling the project.
+
 ---
 
 ## 2. Architecture & Data Flow

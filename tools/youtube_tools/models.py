@@ -223,3 +223,46 @@ class YouTubeVideoMetadata(models.Model):
     @property
     def has_captions(self) -> bool:
         return (self.raw_data.get("contentDetails") or {}).get("caption") == "true"
+
+
+class YouTubeDownload(models.Model):
+    """One completed local download, kept for re-downloading and deletion."""
+
+    MODE_CHOICES = [("video", "Video"), ("audio", "Audio")]
+
+    video_id = models.CharField(max_length=32, db_index=True)
+    title = models.CharField(max_length=500, blank=True)
+    channel = models.CharField(max_length=255, blank=True)
+    duration_seconds = models.PositiveIntegerField(default=0)
+    mode = models.CharField(max_length=10, choices=MODE_CHOICES, default="video")
+    quality = models.CharField(max_length=20, blank=True)
+    file_path = models.CharField(max_length=500, help_text="Relative to the downloads folder")
+    file_size = models.PositiveBigIntegerField(default=0)
+    thumbnail_url = models.URLField(max_length=500, blank=True)
+    webpage_url = models.URLField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "YouTube Download"
+        verbose_name_plural = "YouTube Downloads"
+
+    def __str__(self) -> str:
+        return self.title or self.video_id
+
+    @property
+    def formatted_duration(self) -> str:
+        return format_seconds_to_timestamp(self.duration_seconds)
+
+    @property
+    def formatted_size(self) -> str:
+        size = float(self.file_size)
+        for unit in ("B", "KB", "MB", "GB"):
+            if size < 1024 or unit == "GB":
+                return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+            size /= 1024
+        return f"{size:.1f} GB"
+
+    @property
+    def is_audio(self) -> bool:
+        return self.mode == "audio"

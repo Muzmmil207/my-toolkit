@@ -20,5 +20,15 @@ YOUTUBE_METADATA = ToolManifest(
     order=21,
 )
 
+YOUTUBE_DOWNLOADER = ToolManifest(
+    slug="youtube_downloader",
+    name="YouTube Video Downloader",
+    description="Download YouTube videos as MP4 or extract audio as MP3, locally, with quality selection and a download history.",
+    category="YouTube",
+    keywords=("youtube", "download", "video", "audio", "mp4", "mp3", "offline", "yt-dlp"),
+    urlconf="tools.youtube_tools.downloader_urls",
+    order=22,
+)
+
 # Export all tools in this app
-TOOLS = [YOUTUBE_TRANSCRIPT, YOUTUBE_METADATA]
+TOOLS = [YOUTUBE_TRANSCRIPT, YOUTUBE_METADATA, YOUTUBE_DOWNLOADER]

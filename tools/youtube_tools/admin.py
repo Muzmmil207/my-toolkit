@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import YouTubeTranscript, YouTubeVideoMetadata
+from .models import YouTubeDownload, YouTubeTranscript, YouTubeVideoMetadata
 
 
 @admin.register(YouTubeTranscript)
@@ -14,3 +14,10 @@ class YouTubeVideoMetadataAdmin(admin.ModelAdmin):
     list_display = ("video_id", "title", "channel_title", "duration_seconds", "view_count", "created_at")
     search_fields = ("video_id", "title", "channel_title")
     list_filter = ("created_at",)
+
+
+@admin.register(YouTubeDownload)
+class YouTubeDownloadAdmin(admin.ModelAdmin):
+    list_display = ("video_id", "title", "channel", "mode", "quality", "file_size", "created_at")
+    search_fields = ("video_id", "title", "channel")
+    list_filter = ("mode", "created_at")
