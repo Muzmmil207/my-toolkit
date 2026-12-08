@@ -165,6 +165,11 @@ class TestEdgeClient(TestCase):
         voice_ids = [v["voice_id"] for v in voices]
         self.assertIn("en-US-JennyNeural", voice_ids)
 
+    def test_resolve_voice_id_falls_back_for_non_edge_ids(self):
+        self.assertEqual(edge_client.resolve_voice_id("en-US-GuyNeural"), "en-US-GuyNeural")
+        self.assertEqual(edge_client.resolve_voice_id("EOVAuWqgSZN2Oel78Psj"), "en-US-JennyNeural")
+        self.assertEqual(edge_client.resolve_voice_id(""), "en-US-JennyNeural")
+
     def test_synthesize_speech_edge(self):
         # Edge-TTS live call or async communication test
         audio = edge_client.synthesize_speech("Unit testing edge tts.", voice_id="en-US-JennyNeural")
@@ -276,6 +281,21 @@ class TestTTSService(TestCase):
         # Ensure exact unformatted text is saved without strip or modification
         self.assertEqual(generation.text, raw_text)
         self.assertEqual(generation.character_count, len(raw_text))
+
+    @patch("tools.tts_tools.edge_client.synthesize_speech")
+    def test_edge_rejects_elevenlabs_voice_id(self, mock_edge_synth):
+        mock_edge_synth.return_value = b"\xff\xfb\x90\x00" * 20
+
+        generation, _ = tts_service.synthesize_and_save(
+            text="Hi there.",
+            provider="edge_tts",
+            voice_id="EOVAuWqgSZN2Oel78Psj",
+            voice_name="Aidan",
+        )
+
+        self.assertEqual(mock_edge_synth.call_args.kwargs["voice_id"], "en-US-JennyNeural")
+        self.assertEqual(generation.voice_id, "en-US-JennyNeural")
+        self.assertEqual(generation.voice_name, "Jenny")
 
 
 @override_settings(ELEVENLABS_API_KEYS=[])

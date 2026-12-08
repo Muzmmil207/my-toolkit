@@ -275,6 +275,8 @@
       const resp = await fetch(url.toString());
       const data = await resp.json();
       if (requestId !== voiceRequestId) return false;
+      // A late ElevenLabs response must not clobber the list after switching to Edge.
+      if (selectedProviderInput.value !== "elevenlabs") return false;
 
       if (data.status !== "success" || !Array.isArray(data.voices)) {
         if (reset) {
@@ -301,6 +303,7 @@
       return true;
     } catch (err) {
       if (requestId !== voiceRequestId) return false;
+      if (selectedProviderInput.value !== "elevenlabs") return false;
       if (reset) {
         if (voiceCount) voiceCount.textContent = "";
         populateVoices(elevenVoices, voiceSelect.value || defaultVoiceId);

@@ -1,5 +1,10 @@
 import asyncio
+import re
 from typing import Any
+
+# Edge ShortNames look like "en-US-JennyNeural"; ElevenLabs ids never do.
+EDGE_VOICE_PATTERN = re.compile(r"^[a-z]{2,}-[A-Z]{2,}-.+Neural$")
+DEFAULT_EDGE_VOICE_ID = "en-US-JennyNeural"
 
 # Default curated popular neural voices for instant UI display
 DEFAULT_EDGE_VOICES = [
@@ -25,6 +30,11 @@ class EdgeTTSError(Exception):
 def get_default_voices() -> list[dict[str, Any]]:
     """Return fallback list of popular Microsoft Edge neural voices."""
     return list(DEFAULT_EDGE_VOICES)
+
+
+def resolve_voice_id(voice_id: str | None) -> str:
+    """Return a usable Edge voice id, falling back to Jenny for non-Edge ids."""
+    return voice_id if voice_id and EDGE_VOICE_PATTERN.match(voice_id) else DEFAULT_EDGE_VOICE_ID
 
 
 async def _async_fetch_voices() -> list[dict[str, Any]]:
@@ -89,7 +99,7 @@ def synthesize_speech(
     try:
         return asyncio.run(_async_synthesize(
             text=text,
-            voice_id=voice_id or "en-US-JennyNeural",
+            voice_id=resolve_voice_id(voice_id),
             rate=rate or "+0%",
             pitch=pitch or "+0Hz",
             volume=volume or "+0%",

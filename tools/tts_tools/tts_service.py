@@ -272,8 +272,9 @@ def synthesize_and_save(
                     break
 
     # If provider is edge_tts (either directly requested or via fallback)
+    edge_voice_id = ""
     if provider_used == "edge_tts":
-        edge_voice_id = voice_id if (voice_id and not fallback_occurred) else "en-US-JennyNeural"
+        edge_voice_id = edge_client.resolve_voice_id(None if fallback_occurred else voice_id)
         if not audio_chunks:
             # Edge-TTS synthesis for all chunks
             rate = settings_dict.get("rate", "+0%") if settings_dict else "+0%"
@@ -304,12 +305,8 @@ def synthesize_and_save(
 
     # A fallback to Edge-TTS uses Jenny, not the requested ElevenLabs voice.
     if provider_used == "edge_tts":
-        if fallback_occurred:
-            effective_voice_id = "en-US-JennyNeural"
-            effective_voice_name = "Jenny"
-        else:
-            effective_voice_id = voice_id or "en-US-JennyNeural"
-            effective_voice_name = voice_name or voice_id or "Jenny"
+        effective_voice_id = edge_voice_id
+        effective_voice_name = "Jenny" if effective_voice_id == edge_client.DEFAULT_EDGE_VOICE_ID else (voice_name or voice_id)
     else:
         effective_voice_id = voice_id or elevenlabs_client.DEFAULT_VOICE_ID
         effective_voice_name = voice_name or voice_id or elevenlabs_client.DEFAULT_VOICE_NAME
