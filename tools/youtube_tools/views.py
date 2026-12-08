@@ -13,6 +13,7 @@ from .downloader import (
     DownloadError,
     delete_stored_file,
     download_video,
+    probe_video,
     resolve_stored_file,
 )
 from .export_utils import (
@@ -21,7 +22,12 @@ from .export_utils import (
     generate_txt,
     generate_vtt,
 )
-from .forms import TranscriptFetchForm, VideoMetadataFetchForm, YouTubeDownloadForm
+from .forms import (
+    TranscriptFetchForm,
+    VideoMetadataFetchForm,
+    YouTubeDownloadForm,
+    YouTubeDownloadSelectForm,
+)
 from .metadata_api import (
     MetadataAPIError,
     build_metadata_fields,
@@ -292,24 +298,41 @@ def metadata_delete(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 def downloader_index(request: HttpRequest) -> HttpResponse:
-    """Paste a YouTube link, download it locally, and list recent downloads."""
+    """Two-step flow: fetch formats for a URL, then download the chosen one."""
     error_message = None
+    probe = None
+    form = YouTubeDownloadForm(initial={"video_input": request.GET.get("video_input", "")})
 
     if request.method == "POST":
-        form = YouTubeDownloadForm(request.POST)
-        if form.is_valid():
-            try:
-                result = download_video(
-                    video_id=form.cleaned_data["video_input"],
-                    mode=form.cleaned_data["mode"],
-                    quality=form.cleaned_data.get("quality") or "720",
-                )
-                record = YouTubeDownload.objects.create(**result)
-                return redirect(f"{reverse('youtube_downloader:index')}?new={record.pk}")
-            except DownloadError as exc:
-                error_message = str(exc)
-    else:
-        form = YouTubeDownloadForm(initial={"video_input": request.GET.get("video_input", "")})
+        if request.POST.get("format_id"):
+            select_form = YouTubeDownloadSelectForm(request.POST)
+            form = YouTubeDownloadForm(initial={"video_input": request.POST.get("video_input", "")})
+            if select_form.is_valid():
+                try:
+                    result = download_video(
+                        video_id=select_form.cleaned_data["video_input"],
+                        format_id=select_form.cleaned_data["format_id"],
+                        mode=select_form.cleaned_data["mode"],
+                        needs_audio=select_form.cleaned_data["needs_audio"],
+                        label=select_form.cleaned_data.get("label") or "",
+                    )
+                    record = YouTubeDownload.objects.create(**result)
+                    return redirect(f"{reverse('youtube_downloader:index')}?new={record.pk}")
+                except DownloadError as exc:
+                    error_message = str(exc)
+                    try:
+                        probe = probe_video(select_form.cleaned_data["video_input"])
+                    except DownloadError:
+                        pass
+            else:
+                error_message = "The selected format is invalid. Fetch the options again."
+        else:
+            form = YouTubeDownloadForm(request.POST)
+            if form.is_valid():
+                try:
+                    probe = probe_video(form.cleaned_data["video_input"])
+                except DownloadError as exc:
+                    error_message = str(exc)
 
     new_id = request.GET.get("new", "")
     new_download = None
@@ -321,6 +344,7 @@ def downloader_index(request: HttpRequest) -> HttpResponse:
         "tools/youtube_tools/downloader_index.html",
         {
             "form": form,
+            "probe": probe,
             "recent_downloads": YouTubeDownload.objects.all()[:15],
             "new_download": new_download,
             "error_message": error_message,

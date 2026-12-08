@@ -9,48 +9,180 @@ from django.urls import reverse
 from .downloader import (
     DownloadError,
     _build_options,
+    _human_size,
     download_video,
+    probe_video,
     resolve_stored_file,
 )
-from .forms import YouTubeDownloadForm
+from .forms import YouTubeDownloadForm, YouTubeDownloadSelectForm
 from .models import YouTubeDownload
+
+
+SAMPLE_INFO = {
+    "id": "88QBQSWtiNM",
+    "title": "Test Video",
+    "channel": "Test Channel",
+    "duration": 65,
+    "thumbnail": "https://i.ytimg.com/vi/88QBQSWtiNM/hqdefault.jpg",
+    "webpage_url": "https://www.youtube.com/watch?v=88QBQSWtiNM",
+    "formats": [
+        {
+            "format_id": "137",
+            "ext": "mp4",
+            "height": 1080,
+            "vcodec": "avc1.640028",
+            "acodec": "none",
+            "fps": 30,
+            "filesize": 1_000_000,
+            "tbr": 4000,
+        },
+        {
+            "format_id": "251",
+            "ext": "webm",
+            "height": None,
+            "vcodec": "none",
+            "acodec": "opus",
+            "abr": 160,
+            "filesize": 200_000,
+            "tbr": 160,
+        },
+        {
+            "format_id": "18",
+            "ext": "mp4",
+            "height": 360,
+            "vcodec": "avc1",
+            "acodec": "mp4a",
+            "filesize": 300_000,
+            "tbr": 500,
+        },
+        {
+            "format_id": "sb0",
+            "ext": "mhtml",
+            "height": None,
+            "vcodec": "none",
+            "acodec": "none",
+            "format_note": "storyboard",
+        },
+    ],
+}
+
+
+def fake_ytdlp(info=None, capture=None):
+    class FakeYoutubeDL:
+        def __init__(self, options):
+            self.options = options
+            if capture is not None:
+                capture.append(options)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def extract_info(self, url, download=True):
+            if download and info is not None:
+                target = Path(self.options["paths"]["home"])
+                path = target / "Test Video [88QBQSWtiNM].mp4"
+                path.write_bytes(b"video-bytes")
+                result = dict(info)
+                result["requested_downloads"] = [{"filepath": str(path)}]
+                return result
+            return info
+
+    return SimpleNamespace(
+        YoutubeDL=FakeYoutubeDL,
+        utils=SimpleNamespace(YoutubeDLError=DownloadError),
+    )
 
 
 class DownloadFormTests(TestCase):
     def test_accepts_watch_url(self):
-        form = YouTubeDownloadForm(
-            data={"video_input": "https://youtu.be/88QBQSWtiNM", "mode": "video", "quality": "720"}
-        )
+        form = YouTubeDownloadForm(data={"video_input": "https://youtu.be/88QBQSWtiNM"})
         self.assertTrue(form.is_valid())
         self.assertEqual(form.cleaned_data["video_input"], "88QBQSWtiNM")
 
     def test_rejects_invalid_input(self):
-        form = YouTubeDownloadForm(data={"video_input": "not-a-link", "mode": "video", "quality": "720"})
+        form = YouTubeDownloadForm(data={"video_input": "not-a-link"})
         self.assertFalse(form.is_valid())
         self.assertIn("video_input", form.errors)
 
-    def test_rejects_unknown_mode(self):
-        form = YouTubeDownloadForm(
-            data={"video_input": "88QBQSWtiNM", "mode": "gif", "quality": "720"}
+    def test_select_form_accepts_probe_fields(self):
+        form = YouTubeDownloadSelectForm(
+            data={
+                "video_input": "88QBQSWtiNM",
+                "format_id": "137",
+                "mode": "video",
+                "needs_audio": "1",
+                "label": "1080p MP4",
+            }
+        )
+        self.assertTrue(form.is_valid())
+        self.assertTrue(form.cleaned_data["needs_audio"])
+
+    def test_select_form_rejects_bad_format_id(self):
+        form = YouTubeDownloadSelectForm(
+            data={"video_input": "88QBQSWtiNM", "format_id": "137 +evil", "mode": "video"}
         )
         self.assertFalse(form.is_valid())
-        self.assertIn("mode", form.errors)
+        self.assertIn("format_id", form.errors)
+
+
+class ProbeTests(TestCase):
+    def test_probe_lists_dynamic_formats_and_sizes(self):
+        with patch("tools.youtube_tools.downloader.yt_dlp", fake_ytdlp(SAMPLE_INFO)):
+            result = probe_video("88QBQSWtiNM")
+
+        self.assertEqual(result["title"], "Test Video")
+        self.assertEqual(result["duration_display"], "01:05")
+        self.assertEqual(len(result["video_formats"]), 2)
+        self.assertEqual(len(result["audio_formats"]), 1)
+
+        best = result["video_formats"][0]
+        self.assertEqual(best["label"], "1080p")
+        self.assertTrue(best["needs_audio"])
+        self.assertIn("H.264", best["detail"])
+        self.assertTrue(best["size_display"].startswith("~"))
+
+        audio = result["audio_formats"][0]
+        self.assertEqual(audio["label"], "160 kbps WEBM")
+        self.assertFalse(audio["needs_audio"])
+
+    def test_probe_wraps_errors(self):
+        class BrokenYDL:
+            def __init__(self, options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def extract_info(self, url, download=False):
+                raise DownloadError("ERROR: Video unavailable")
+
+        fake = SimpleNamespace(
+            YoutubeDL=BrokenYDL,
+            utils=SimpleNamespace(YoutubeDLError=DownloadError),
+        )
+        with patch("tools.youtube_tools.downloader.yt_dlp", fake):
+            with self.assertRaises(DownloadError) as ctx:
+                probe_video("88QBQSWtiNM")
+        self.assertIn("Video unavailable", str(ctx.exception))
 
 
 class DownloadOptionsTests(TestCase):
-    def test_video_quality_selector(self):
-        options = _build_options(Path("."), "video", "720")
-        self.assertEqual(options["format"], "bv*[height<=720]+ba/b[height<=720]/b")
-        self.assertEqual(options["merge_output_format"], "mp4")
+    def test_selector_is_used(self):
+        options = _build_options(Path("."), "137+bestaudio/best")
+        self.assertEqual(options["format"], "137+bestaudio/best")
+        self.assertIn("outtmpl", options)
 
-    def test_best_video_selector(self):
-        options = _build_options(Path("."), "video", "best")
-        self.assertEqual(options["format"], "bv*+ba/b")
-
-    def test_audio_postprocessor(self):
-        options = _build_options(Path("."), "audio", "720")
-        self.assertEqual(options["format"], "bestaudio/best")
-        self.assertEqual(options["postprocessors"][0]["preferredcodec"], "mp3")
+    def test_human_size(self):
+        self.assertEqual(_human_size(None), "Unknown")
+        self.assertEqual(_human_size(500), "500 B")
+        self.assertEqual(_human_size(1536), "1.5 KB")
+        self.assertEqual(_human_size(1536, approx=True), "~1.5 KB")
 
 
 class YouTubeDownloadModelTests(TestCase):
@@ -67,31 +199,6 @@ class YouTubeDownloadModelTests(TestCase):
         self.assertTrue(record.is_audio)
 
 
-class FakeYoutubeDL:
-    def __init__(self, options):
-        self.options = options
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        return False
-
-    def extract_info(self, url, download=True):
-        target = Path(self.options["paths"]["home"])
-        path = target / "Test Video [88QBQSWtiNM].mp4"
-        path.write_bytes(b"video-bytes")
-        return {
-            "id": "88QBQSWtiNM",
-            "title": "Test Video",
-            "channel": "Test Channel",
-            "duration": 65,
-            "thumbnail": "https://i.ytimg.com/vi/88QBQSWtiNM/hqdefault.jpg",
-            "webpage_url": url,
-            "requested_downloads": [{"filepath": str(path)}],
-        }
-
-
 class DownloadFunctionTests(TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -101,27 +208,50 @@ class DownloadFunctionTests(TestCase):
         self.addCleanup(self.temp_dir.cleanup)
 
     def test_download_returns_model_fields(self):
-        fake_ytdlp = SimpleNamespace(YoutubeDL=FakeYoutubeDL, utils=SimpleNamespace(DownloadError=DownloadError))
-        with patch("tools.youtube_tools.downloader.yt_dlp", fake_ytdlp):
-            result = download_video("88QBQSWtiNM", mode="video", quality="720")
+        captured = []
+        with patch("tools.youtube_tools.downloader.yt_dlp", fake_ytdlp(SAMPLE_INFO, capture=captured)):
+            result = download_video(
+                "88QBQSWtiNM", format_id="137", mode="video", needs_audio=True, label="1080p"
+            )
 
+        self.assertEqual(captured[0]["format"], "137+bestaudio/best")
         self.assertEqual(result["title"], "Test Video")
         self.assertEqual(result["channel"], "Test Channel")
         self.assertEqual(result["duration_seconds"], 65)
+        self.assertEqual(result["quality"], "1080p")
         self.assertEqual(result["file_size"], len(b"video-bytes"))
         self.assertTrue(result["file_path"].endswith(".mp4"))
         self.assertFalse(Path(result["file_path"]).is_absolute())
         self.assertTrue(resolve_stored_file(result["file_path"]).is_file())
 
+    def test_audio_selector_has_no_merge(self):
+        captured = []
+        with patch("tools.youtube_tools.downloader.yt_dlp", fake_ytdlp(SAMPLE_INFO, capture=captured)):
+            download_video("88QBQSWtiNM", format_id="251", mode="audio")
+
+        self.assertEqual(captured[0]["format"], "251")
+
     def test_download_error_is_wrapped(self):
-        class FailingYDL(FakeYoutubeDL):
+        class FailingYDL:
+            def __init__(self, options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
             def extract_info(self, url, download=True):
                 raise DownloadError("ERROR: Video unavailable")
 
-        fake_ytdlp = SimpleNamespace(YoutubeDL=FailingYDL, utils=SimpleNamespace(DownloadError=DownloadError))
-        with patch("tools.youtube_tools.downloader.yt_dlp", fake_ytdlp):
+        fake = SimpleNamespace(
+            YoutubeDL=FailingYDL,
+            utils=SimpleNamespace(YoutubeDLError=DownloadError),
+        )
+        with patch("tools.youtube_tools.downloader.yt_dlp", fake):
             with self.assertRaises(DownloadError) as ctx:
-                download_video("88QBQSWtiNM")
+                download_video("88QBQSWtiNM", format_id="137", mode="video", needs_audio=True)
 
         self.assertIn("Video unavailable", str(ctx.exception))
 
@@ -135,21 +265,53 @@ class DownloaderViewTests(TestCase):
         self.addCleanup(self.override.disable)
         self.addCleanup(self.temp_dir.cleanup)
 
-    def test_index_get(self):
-        response = self.client.get(reverse("youtube_downloader:index"))
+    @patch("tools.youtube_tools.views.probe_video")
+    def test_fetch_step_shows_formats(self, mock_probe):
+        mock_probe.return_value = {
+            "video_id": "88QBQSWtiNM",
+            "title": "Test Video",
+            "channel": "Test Channel",
+            "duration_seconds": 65,
+            "duration_display": "01:05",
+            "thumbnail": "",
+            "webpage_url": "https://www.youtube.com/watch?v=88QBQSWtiNM",
+            "video_formats": [
+                {
+                    "format_id": "137",
+                    "mode": "video",
+                    "needs_audio": True,
+                    "label": "1080p MP4",
+                    "detail": "MP4 · H.264",
+                    "size_display": "~1.2 MB",
+                }
+            ],
+            "audio_formats": [],
+        }
+
+        response = self.client.post(reverse("youtube_downloader:index"), {"video_input": "88QBQSWtiNM"})
+
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "YouTube Video Downloader")
-        self.assertContains(response, "No downloads yet")
+        self.assertContains(response, "Choose a format")
+        self.assertContains(response, "1080p MP4")
+        self.assertContains(response, "~1.2 MB")
+        mock_probe.assert_called_once_with("88QBQSWtiNM")
+
+    @patch("tools.youtube_tools.views.probe_video")
+    def test_fetch_error_is_shown(self, mock_probe):
+        mock_probe.side_effect = DownloadError("Video unavailable")
+        response = self.client.post(reverse("youtube_downloader:index"), {"video_input": "88QBQSWtiNM"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Video unavailable")
 
     @patch("tools.youtube_tools.views.download_video")
-    def test_post_creates_record_and_redirects(self, mock_download):
+    def test_download_step_creates_record(self, mock_download):
         mock_download.return_value = {
             "video_id": "88QBQSWtiNM",
             "title": "Test Video",
             "channel": "Test Channel",
             "duration_seconds": 65,
             "mode": "video",
-            "quality": "720",
+            "quality": "1080p MP4",
             "file_path": "token/Test Video [88QBQSWtiNM].mp4",
             "file_size": 11,
             "thumbnail_url": "",
@@ -158,20 +320,63 @@ class DownloaderViewTests(TestCase):
 
         response = self.client.post(
             reverse("youtube_downloader:index"),
-            {"video_input": "88QBQSWtiNM", "mode": "video", "quality": "720"},
+            {
+                "video_input": "88QBQSWtiNM",
+                "format_id": "137",
+                "mode": "video",
+                "needs_audio": "1",
+                "label": "1080p MP4",
+            },
         )
         record = YouTubeDownload.objects.get(video_id="88QBQSWtiNM")
         self.assertRedirects(response, f"{reverse('youtube_downloader:index')}?new={record.pk}")
+        mock_download.assert_called_once_with(
+            video_id="88QBQSWtiNM",
+            format_id="137",
+            mode="video",
+            needs_audio=True,
+            label="1080p MP4",
+        )
 
+    @patch("tools.youtube_tools.views.probe_video")
     @patch("tools.youtube_tools.views.download_video")
-    def test_post_error_is_shown(self, mock_download):
-        mock_download.side_effect = DownloadError("Video unavailable")
+    def test_download_error_keeps_formats_visible(self, mock_download, mock_probe):
+        mock_download.side_effect = DownloadError("Format unavailable")
+        mock_probe.return_value = {
+            "video_id": "88QBQSWtiNM",
+            "title": "Test Video",
+            "channel": "",
+            "duration_seconds": 0,
+            "duration_display": "00:00",
+            "thumbnail": "",
+            "webpage_url": "",
+            "video_formats": [
+                {
+                    "format_id": "137",
+                    "mode": "video",
+                    "needs_audio": True,
+                    "label": "1080p MP4",
+                    "detail": "MP4 · H.264",
+                    "size_display": "Unknown",
+                }
+            ],
+            "audio_formats": [],
+        }
+
         response = self.client.post(
             reverse("youtube_downloader:index"),
-            {"video_input": "88QBQSWtiNM", "mode": "video", "quality": "720"},
+            {"video_input": "88QBQSWtiNM", "format_id": "137", "mode": "video", "needs_audio": "1"},
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Video unavailable")
+        self.assertContains(response, "Format unavailable")
+        self.assertContains(response, "Choose a format")
+
+    def test_index_get(self):
+        response = self.client.get(reverse("youtube_downloader:index"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "YouTube Video Downloader")
+        self.assertContains(response, "Fetch formats")
+        self.assertContains(response, "No downloads yet")
 
     def test_file_download(self):
         path = Path(self.temp_dir.name) / "youtube_downloads" / "token" / "video.mp4"

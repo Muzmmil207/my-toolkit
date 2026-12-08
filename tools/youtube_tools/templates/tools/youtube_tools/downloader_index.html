@@ -24,7 +24,7 @@
       <div class="flex flex-col">
         <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">YouTube Video Downloader</h1>
         <p class="font-body-md text-body-md text-on-surface-variant mt-0.5 max-w-2xl">
-          Download a video as MP4 or extract its audio as MP3. Files are saved locally under
+          Paste a link, fetch the formats actually offered by YouTube, then choose one. Files are saved locally under
           <code class="font-code-sm text-code-sm bg-surface-container px-1 py-0.5 rounded">data/media/youtube_downloads/</code>.
         </p>
       </div>
@@ -58,52 +58,136 @@
     </div>
   {% endif %}
 
-  {% if form.video_input.errors or form.mode.errors or form.quality.errors %}
+  {% if form.video_input.errors %}
     <div class="rounded-xl bg-error-container/40 border border-error/30 p-space-md flex items-start gap-space-sm text-on-error-container">
       <span class="material-symbols-outlined text-error text-xl shrink-0 mt-0.5">warning</span>
       <div class="flex flex-col gap-0.5">
         <p class="font-label-md text-label-md font-semibold text-error">Invalid input</p>
         {% for error in form.video_input.errors %}<p class="font-body-md text-body-md text-on-surface-variant">{{ error }}</p>{% endfor %}
-        {% for error in form.mode.errors %}<p class="font-body-md text-body-md text-on-surface-variant">{{ error }}</p>{% endfor %}
-        {% for error in form.quality.errors %}<p class="font-body-md text-body-md text-on-surface-variant">{{ error }}</p>{% endfor %}
       </div>
     </div>
   {% endif %}
 
-  <!-- Download Form -->
+  <!-- Step 1: URL -->
   <div class="rounded-xl bg-surface-container-lowest p-space-xl shadow-sm border border-outline-variant/30 flex flex-col gap-space-lg">
     <div class="flex flex-col gap-1">
-      <h2 class="font-headline-sm text-headline-sm text-on-surface">Download a video</h2>
+      <div class="flex items-center gap-2">
+        <span class="w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs font-bold">1</span>
+        <h2 class="font-headline-sm text-headline-sm text-on-surface">Paste a YouTube link</h2>
+      </div>
       <p class="font-body-sm text-body-sm text-on-surface-variant">
-        Paste a watch, youtu.be, Shorts, or embed link. Playlists are ignored; only the single video is downloaded.
+        Watch, youtu.be, Shorts, and embed links are accepted. Playlists are ignored; only the single video is used.
       </p>
     </div>
 
-    <form method="POST" class="flex flex-col gap-space-md" id="download-form" autocomplete="off">
+    <form method="POST" class="flex flex-col sm:flex-row gap-space-sm items-stretch" id="fetch-form" autocomplete="off">
       {% csrf_token %}
-
-      <div class="flex flex-col sm:flex-row gap-space-sm items-stretch">
-        <div class="flex-1">{{ form.video_input }}</div>
-        <button type="submit" id="download-submit"
-                class="h-11 px-space-xl bg-primary hover:bg-primary-container text-on-primary font-label-md text-label-md rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2 shrink-0">
-          <span class="material-symbols-outlined text-base" id="download-icon">download</span>
-          <span id="download-text">Download</span>
-        </button>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
-        <div class="flex flex-col gap-1">
-          <label for="{{ form.mode.id_for_label }}" class="font-label-sm text-label-sm text-on-surface font-medium">Format</label>
-          {{ form.mode }}
-        </div>
-        <div class="flex flex-col gap-1">
-          <label for="{{ form.quality.id_for_label }}" class="font-label-sm text-label-sm text-on-surface font-medium">Video quality</label>
-          {{ form.quality }}
-          <p class="font-body-sm text-body-sm text-outline">Ignored when downloading audio (MP3 at 192 kbps).</p>
-        </div>
-      </div>
+      <div class="flex-1">{{ form.video_input }}</div>
+      <button type="submit" id="fetch-submit"
+              class="h-11 px-space-xl bg-primary hover:bg-primary-container text-on-primary font-label-md text-label-md rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2 shrink-0">
+        <span class="material-symbols-outlined text-base" id="fetch-icon">manage_search</span>
+        <span id="fetch-text">Fetch formats</span>
+      </button>
     </form>
   </div>
+
+  {% if probe %}
+    <!-- Step 2: Format choice -->
+    <div class="rounded-xl bg-surface-container-lowest p-space-xl shadow-sm border border-outline-variant/30 flex flex-col gap-space-lg">
+      <div class="flex items-center gap-2">
+        <span class="w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs font-bold">2</span>
+        <h2 class="font-headline-sm text-headline-sm text-on-surface">Choose a format</h2>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-space-md rounded-lg bg-surface-container-low/60 border border-outline-variant/30 p-space-md">
+        <div class="w-full sm:w-48 aspect-video rounded-lg overflow-hidden bg-surface-container flex items-center justify-center shrink-0">
+          {% if probe.thumbnail %}
+            <img src="{{ probe.thumbnail }}" alt="" class="w-full h-full object-cover">
+          {% else %}
+            <span class="material-symbols-outlined text-3xl text-outline">movie</span>
+          {% endif %}
+        </div>
+        <div class="flex flex-col gap-1 min-w-0">
+          <a href="{{ probe.webpage_url }}" target="_blank" rel="noopener noreferrer"
+             class="font-headline-sm text-headline-sm text-on-surface hover:text-primary transition-colors line-clamp-2">
+            {{ probe.title }}
+          </a>
+          {% if probe.channel %}
+            <p class="font-body-sm text-body-sm text-on-surface-variant">{{ probe.channel }}</p>
+          {% endif %}
+          <p class="font-body-sm text-body-sm text-outline flex items-center gap-1">
+            <span class="material-symbols-outlined text-sm">schedule</span>
+            <span>{{ probe.duration_display }}</span>
+          </p>
+        </div>
+      </div>
+
+      <form method="POST" class="flex flex-col gap-space-md" id="download-form">
+        {% csrf_token %}
+        <input type="hidden" name="video_input" value="{{ probe.video_id }}">
+        <input type="hidden" name="mode" id="selected-mode" value="{% if probe.video_formats %}video{% else %}audio{% endif %}">
+        <input type="hidden" name="needs_audio" id="selected-needs-audio" value="{% if probe.video_formats %}{{ probe.video_formats.0.needs_audio|yesno:'1,0' }}{% else %}0{% endif %}">
+        <input type="hidden" name="label" id="selected-label" value="{% if probe.video_formats %}{{ probe.video_formats.0.label }}{% elif probe.audio_formats %}{{ probe.audio_formats.0.label }}{% endif %}">
+
+        {% if probe.video_formats %}
+          <div class="flex flex-col gap-space-xs">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-label-md text-label-md text-on-surface font-semibold">Video</h3>
+              <span class="font-body-sm text-[12px] text-outline">Video-only streams are merged with the best audio; the output may be MKV.</span>
+            </div>
+            <div class="max-h-80 overflow-y-auto rounded-lg border border-outline-variant/40 divide-y divide-outline-variant/30">
+              {% for fmt in probe.video_formats %}
+                <label class="flex items-center gap-space-md p-space-sm hover:bg-surface-container-high/60 cursor-pointer transition-colors">
+                  <input type="radio" name="format_id" value="{{ fmt.format_id }}"{% if forloop.first %} checked{% endif %}
+                         class="shrink-0 rounded-full border-outline-variant text-primary focus:ring-primary/40"
+                         data-mode="video" data-needs-audio="{{ fmt.needs_audio|yesno:'1,0' }}" data-label="{{ fmt.label }}">
+                  <span class="w-24 shrink-0 font-label-md text-label-md text-on-surface font-semibold">{{ fmt.label }}</span>
+                  <span class="flex-1 font-body-sm text-body-sm text-on-surface-variant truncate">{{ fmt.detail }}</span>
+                  <span class="shrink-0 font-code-sm text-code-sm text-outline">{{ fmt.size_display }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+
+        {% if probe.audio_formats %}
+          <div class="flex flex-col gap-space-xs">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-label-md text-label-md text-on-surface font-semibold">Audio only</h3>
+              <span class="font-body-sm text-[12px] text-outline">Downloads the audio stream as-is.</span>
+            </div>
+            <div class="max-h-64 overflow-y-auto rounded-lg border border-outline-variant/40 divide-y divide-outline-variant/30">
+              {% for fmt in probe.audio_formats %}
+                <label class="flex items-center gap-space-md p-space-sm hover:bg-surface-container-high/60 cursor-pointer transition-colors">
+                  <input type="radio" name="format_id" value="{{ fmt.format_id }}"{% if forloop.first and not probe.video_formats %} checked{% endif %}
+                         class="shrink-0 rounded-full border-outline-variant text-primary focus:ring-primary/40"
+                         data-mode="audio" data-needs-audio="0" data-label="{{ fmt.label }}">
+                  <span class="w-24 shrink-0 font-label-md text-label-md text-on-surface font-semibold">{{ fmt.label }}</span>
+                  <span class="flex-1 font-body-sm text-body-sm text-on-surface-variant truncate">{{ fmt.detail }}</span>
+                  <span class="shrink-0 font-code-sm text-code-sm text-outline">{{ fmt.size_display }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+
+        {% if not probe.video_formats and not probe.audio_formats %}
+          <p class="font-body-md text-body-md text-on-surface-variant">YouTube did not return any downloadable formats for this video.</p>
+        {% else %}
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md pt-space-sm border-t border-outline-variant/20">
+            <p class="font-body-sm text-body-sm text-outline">
+              Sizes marked <span class="font-code-sm">~</span> are estimates. Actual size is shown after download.
+            </p>
+            <button type="submit" id="download-submit"
+                    class="h-11 px-space-xl bg-primary hover:bg-primary-container disabled:opacity-50 disabled:cursor-not-allowed text-on-primary font-label-md text-label-md rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2 shrink-0">
+              <span class="material-symbols-outlined text-base" id="download-icon">download</span>
+              <span id="download-text">Download selected</span>
+            </button>
+          </div>
+        {% endif %}
+      </form>
+    </div>
+  {% endif %}
 
   <!-- Recent Downloads -->
   <div class="flex flex-col gap-space-md">
@@ -196,23 +280,45 @@
 </div>
 
 <script>
+  const fetchForm = document.getElementById('fetch-form');
+  const fetchBtn = document.getElementById('fetch-submit');
+  const fetchText = document.getElementById('fetch-text');
+  const fetchIcon = document.getElementById('fetch-icon');
+
+  if (fetchForm && fetchBtn) {
+    fetchForm.addEventListener('submit', () => {
+      fetchBtn.disabled = true;
+      fetchBtn.classList.add('opacity-75', 'cursor-wait');
+      fetchText.textContent = 'Fetching formats...';
+      fetchIcon.textContent = 'progress_activity';
+      fetchIcon.classList.add('animate-spin');
+    });
+  }
+
   const downloadForm = document.getElementById('download-form');
   const downloadBtn = document.getElementById('download-submit');
   const downloadText = document.getElementById('download-text');
   const downloadIcon = document.getElementById('download-icon');
-  const modeSelect = document.getElementById('{{ form.mode.id_for_label }}');
-  const qualitySelect = document.getElementById('{{ form.quality.id_for_label }}');
+  const modeField = document.getElementById('selected-mode');
+  const needsAudioField = document.getElementById('selected-needs-audio');
+  const labelField = document.getElementById('selected-label');
+  const formatRadios = document.querySelectorAll('input[name="format_id"]');
 
-  function syncQualityState() {
-    if (!modeSelect || !qualitySelect) return;
-    const isAudio = modeSelect.value === 'audio';
-    qualitySelect.disabled = isAudio;
-    qualitySelect.classList.toggle('opacity-50', isAudio);
+  function syncFormatSelection() {
+    const selected = document.querySelector('input[name="format_id"]:checked');
+    if (!selected) return;
+    modeField.value = selected.dataset.mode;
+    needsAudioField.value = selected.dataset.needsAudio;
+    labelField.value = selected.dataset.label;
+    if (downloadBtn) downloadBtn.disabled = false;
   }
 
-  if (modeSelect) {
-    modeSelect.addEventListener('change', syncQualityState);
-    syncQualityState();
+  if (formatRadios.length) {
+    formatRadios.forEach(function (radio) {
+      radio.addEventListener('change', syncFormatSelection);
+    });
+    formatRadios[0].checked = true;
+    syncFormatSelection();
   }
 
   if (downloadForm && downloadBtn) {
