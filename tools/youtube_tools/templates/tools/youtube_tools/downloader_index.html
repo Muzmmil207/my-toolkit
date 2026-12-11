@@ -174,6 +174,20 @@
         {% if not probe.video_formats and not probe.audio_formats %}
           <p class="font-body-md text-body-md text-on-surface-variant">YouTube did not return any downloadable formats for this video.</p>
         {% else %}
+          <div id="download-progress" class="hidden">
+            <div class="rounded-lg bg-surface-container-low/60 border border-outline-variant/30 p-space-md flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span id="download-progress-label" class="font-label-md text-label-md text-on-surface">Starting download...</span>
+                <span id="download-progress-percent" class="font-code-sm text-code-sm text-outline">0%</span>
+              </div>
+              <div id="download-progress-track" class="h-2 rounded-full bg-surface-container overflow-hidden" role="progressbar"
+                   aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div id="download-progress-bar" class="h-full rounded-full bg-primary transition-all" style="width: 0%"></div>
+              </div>
+              <p id="download-progress-meta" class="font-body-sm text-[12px] text-outline"></p>
+            </div>
+          </div>
+
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md pt-space-sm border-t border-outline-variant/20">
             <p class="font-body-sm text-body-sm text-outline">
               Sizes marked <span class="font-code-sm">~</span> are estimates. Actual size is shown after download.
@@ -303,6 +317,31 @@
   const needsAudioField = document.getElementById('selected-needs-audio');
   const labelField = document.getElementById('selected-label');
   const formatRadios = document.querySelectorAll('input[name="format_id"]');
+  const progressBox = document.getElementById('download-progress');
+  const progressLabel = document.getElementById('download-progress-label');
+  const progressPercent = document.getElementById('download-progress-percent');
+  const progressTrack = document.getElementById('download-progress-track');
+  const progressBar = document.getElementById('download-progress-bar');
+  const progressMeta = document.getElementById('download-progress-meta');
+  const progressUrlTemplate = "{% url 'youtube_downloader:progress' token='__token__' %}";
+
+  function setProgress(percent, label, meta) {
+    const value = Math.max(0, Math.min(100, percent));
+    progressBox.classList.remove('hidden');
+    progressBar.style.width = value + '%';
+    progressPercent.textContent = Math.round(value) + '%';
+    progressTrack.setAttribute('aria-valuenow', Math.round(value));
+    progressLabel.textContent = label;
+    progressMeta.textContent = meta || '';
+  }
+
+  function resetDownloadButton() {
+    downloadBtn.disabled = false;
+    downloadBtn.classList.remove('opacity-75', 'cursor-wait');
+    downloadText.textContent = 'Download selected';
+    downloadIcon.textContent = 'download';
+    downloadIcon.classList.remove('animate-spin');
+  }
 
   function syncFormatSelection() {
     const selected = document.querySelector('input[name="format_id"]:checked');
@@ -322,12 +361,55 @@
   }
 
   if (downloadForm && downloadBtn) {
-    downloadForm.addEventListener('submit', () => {
+    downloadForm.addEventListener('submit', function (event) {
+      event.preventDefault();
       downloadBtn.disabled = true;
       downloadBtn.classList.add('opacity-75', 'cursor-wait');
       downloadText.textContent = 'Downloading...';
       downloadIcon.textContent = 'progress_activity';
       downloadIcon.classList.add('animate-spin');
+      progressLabel.classList.remove('text-error');
+      setProgress(0, 'Starting download...', '');
+
+      const token = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(16).slice(2);
+      const pollId = setInterval(function () {
+        fetch(progressUrlTemplate.replace('__token__', token))
+          .then(function (response) { return response.json(); })
+          .then(function (state) {
+            if (state.status === 'downloading') {
+              const meta = [state.speed, state.eta ? 'ETA ' + state.eta : ''].filter(Boolean).join(' · ');
+              setProgress(state.percent, 'Downloading...', meta);
+            } else if (state.status === 'processing') {
+              setProgress(100, 'Finishing up (merging streams)...', '');
+            }
+          })
+          .catch(function () {});
+      }, 500);
+
+      const data = new FormData(downloadForm);
+      data.set('progress_token', token);
+      fetch(window.location.pathname, {
+        method: 'POST',
+        body: data,
+        headers: {'X-Requested-With': 'XMLHttpRequest'},
+      })
+        .then(function (response) { return response.json(); })
+        .then(function (payload) {
+          clearInterval(pollId);
+          if (payload.redirect) {
+            window.location.href = payload.redirect;
+            return;
+          }
+          progressLabel.classList.add('text-error');
+          setProgress(0, 'Download failed', payload.error || 'Try again.');
+          resetDownloadButton();
+        })
+        .catch(function () {
+          clearInterval(pollId);
+          progressLabel.classList.add('text-error');
+          setProgress(0, 'Download failed', 'The server did not respond. Try again.');
+          resetDownloadButton();
+        });
     });
   }
 </script>

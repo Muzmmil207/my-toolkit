@@ -2,6 +2,8 @@
 
 import re
 import shutil
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from django.conf import settings
@@ -13,6 +15,12 @@ except ImportError:  # dependency may not be installed yet; the view reports it
 
 DOWNLOAD_DIR_NAME = "youtube_downloads"
 FORMAT_ID_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+PROGRESS_TOKEN_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+
+# shortcut: in-process registry, so progress needs the threaded local runserver
+_PROGRESS_LIMIT = 50
+_progress: dict[str, dict] = {}
+_progress_lock = threading.Lock()
 
 
 class DownloadError(Exception):
@@ -77,6 +85,7 @@ def download_video(
     mode: str = "video",
     needs_audio: bool = False,
     label: str = "",
+    progress: Callable[[dict], None] | None = None,
 ) -> dict:
     """Download one selected format and return model fields."""
     _require_ytdlp()
@@ -94,7 +103,7 @@ def download_video(
     target_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        with yt_dlp.YoutubeDL(_build_options(target_dir, selector)) as ydl:
+        with yt_dlp.YoutubeDL(_build_options(target_dir, selector, progress)) as ydl:
             info = ydl.extract_info(url, download=True)
     except yt_dlp.utils.YoutubeDLError as exc:
         shutil.rmtree(target_dir, ignore_errors=True)
@@ -124,6 +133,57 @@ def download_video(
         "thumbnail_url": thumbnail[:500],
         "webpage_url": page_url[:500],
     }
+
+
+def start_progress(token: str, files_total: int = 1) -> Callable[[dict], None]:
+    """Register a download and return the yt-dlp progress hook that updates it."""
+    files_total = max(int(files_total), 1)
+    with _progress_lock:
+        while len(_progress) >= _PROGRESS_LIMIT:
+            _progress.pop(next(iter(_progress)))
+        _progress[token] = {"status": "starting", "percent": 0.0, "speed": "", "eta": ""}
+    finished_files = 0
+
+    def hook(event: dict) -> None:
+        nonlocal finished_files
+        status = event.get("status")
+        if status == "finished":
+            finished_files += 1
+            if finished_files >= files_total:
+                _set_progress(token, status="processing", percent=100.0, speed="", eta="")
+            return
+        if status != "downloading":
+            return
+        total = event.get("total_bytes") or event.get("total_bytes_estimate")
+        if total:
+            fraction = min(1.0, (event.get("downloaded_bytes") or 0) / total)
+        elif event.get("fragment_count"):
+            fraction = min(1.0, (event.get("fragment_index") or 0) / event["fragment_count"])
+        else:
+            fraction = 0.0
+        _set_progress(
+            token,
+            status="downloading",
+            percent=round((finished_files + fraction) * 100 / files_total, 1),
+            speed=_human_speed(event.get("speed")),
+            eta=_duration(event["eta"]) if event.get("eta") else "",
+        )
+
+    return hook
+
+
+def read_progress(token: str) -> dict:
+    """Snapshot one download's progress; unknown tokens report 'unknown'."""
+    with _progress_lock:
+        return dict(
+            _progress.get(token)
+            or {"status": "unknown", "percent": 0.0, "speed": "", "eta": ""}
+        )
+
+
+def _set_progress(token: str, **state) -> None:
+    with _progress_lock:
+        _progress.setdefault(token, {}).update(state)
 
 
 def _build_probe(info: dict, video_id: str) -> dict:
@@ -221,8 +281,12 @@ def _build_probe(info: dict, video_id: str) -> dict:
     }
 
 
-def _build_options(target_dir: Path, format_selector: str) -> dict:
-    return {
+def _build_options(
+    target_dir: Path,
+    format_selector: str,
+    progress: Callable[[dict], None] | None = None,
+) -> dict:
+    options = {
         "format": format_selector,
         "outtmpl": "%(title).120B [%(id)s].%(ext)s",
         "paths": {"home": str(target_dir), "temp": str(target_dir)},
@@ -233,6 +297,9 @@ def _build_options(target_dir: Path, format_selector: str) -> dict:
         "socket_timeout": 30,
         "retries": 2,
     }
+    if progress is not None:
+        options["progress_hooks"] = [progress]
+    return options
 
 
 def _locate_file(info: dict, target_dir: Path) -> Path | None:
@@ -302,6 +369,10 @@ def _codec_name(codec: str | None) -> str:
     if codec.startswith("vorbis"):
         return "Vorbis"
     return codec.upper() or "Unknown"
+
+
+def _human_speed(speed: float | None) -> str:
+    return f"{_human_size(int(speed))}/s" if speed else ""
 
 
 def _human_size(size: int | None, approx: bool = False) -> str:

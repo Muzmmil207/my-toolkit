@@ -3,18 +3,21 @@ import urllib.error
 import urllib.request
 
 from django.contrib import messages
-from django.http import FileResponse, Http404, HttpRequest, HttpResponse
+from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from .api_client import TranscriptAPIError, fetch_transcript_from_api
 from .downloader import (
+    PROGRESS_TOKEN_RE,
     DownloadError,
     delete_stored_file,
     download_video,
     probe_video,
+    read_progress,
     resolve_stored_file,
+    start_progress,
 )
 from .export_utils import (
     generate_json_export,
@@ -304,21 +307,34 @@ def downloader_index(request: HttpRequest) -> HttpResponse:
     form = YouTubeDownloadForm(initial={"video_input": request.GET.get("video_input", "")})
 
     if request.method == "POST":
+        is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
         if request.POST.get("format_id"):
             select_form = YouTubeDownloadSelectForm(request.POST)
             form = YouTubeDownloadForm(initial={"video_input": request.POST.get("video_input", "")})
             if select_form.is_valid():
                 try:
+                    mode = select_form.cleaned_data["mode"]
+                    needs_audio = select_form.cleaned_data["needs_audio"]
+                    tracker = None
+                    progress_token = request.POST.get("progress_token", "")
+                    if PROGRESS_TOKEN_RE.match(progress_token):
+                        tracker = start_progress(progress_token, 2 if mode == "video" and needs_audio else 1)
                     result = download_video(
                         video_id=select_form.cleaned_data["video_input"],
                         format_id=select_form.cleaned_data["format_id"],
-                        mode=select_form.cleaned_data["mode"],
-                        needs_audio=select_form.cleaned_data["needs_audio"],
+                        mode=mode,
+                        needs_audio=needs_audio,
                         label=select_form.cleaned_data.get("label") or "",
+                        progress=tracker,
                     )
                     record = YouTubeDownload.objects.create(**result)
-                    return redirect(f"{reverse('youtube_downloader:index')}?new={record.pk}")
+                    next_url = f"{reverse('youtube_downloader:index')}?new={record.pk}"
+                    if is_ajax:
+                        return JsonResponse({"redirect": next_url})
+                    return redirect(next_url)
                 except DownloadError as exc:
+                    if is_ajax:
+                        return JsonResponse({"error": str(exc)}, status=400)
                     error_message = str(exc)
                     try:
                         probe = probe_video(select_form.cleaned_data["video_input"])
@@ -326,6 +342,8 @@ def downloader_index(request: HttpRequest) -> HttpResponse:
                         pass
             else:
                 error_message = "The selected format is invalid. Fetch the options again."
+                if is_ajax:
+                    return JsonResponse({"error": error_message}, status=400)
         else:
             form = YouTubeDownloadForm(request.POST)
             if form.is_valid():
@@ -350,6 +368,11 @@ def downloader_index(request: HttpRequest) -> HttpResponse:
             "error_message": error_message,
         },
     )
+
+
+def downloader_progress(request: HttpRequest, token: str) -> JsonResponse:
+    """Polls one in-flight download's progress for the page's progress bar."""
+    return JsonResponse(read_progress(token))
 
 
 def downloader_file(request: HttpRequest, pk: int) -> HttpResponse:

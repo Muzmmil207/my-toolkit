@@ -12,7 +12,9 @@ from .downloader import (
     _human_size,
     download_video,
     probe_video,
+    read_progress,
     resolve_stored_file,
+    start_progress,
 )
 from .forms import YouTubeDownloadForm, YouTubeDownloadSelectForm
 from .models import YouTubeDownload
@@ -178,6 +180,40 @@ class DownloadOptionsTests(TestCase):
         self.assertEqual(options["format"], "137+bestaudio/best")
         self.assertIn("outtmpl", options)
 
+    def test_progress_hook_is_wired(self):
+        hook = lambda event: None
+        options = _build_options(Path("."), "137", progress=hook)
+        self.assertEqual(options["progress_hooks"], [hook])
+
+
+class ProgressTrackingTests(TestCase):
+    def test_single_file_progress(self):
+        hook = start_progress("token-12345678")
+        hook({"status": "downloading", "downloaded_bytes": 500, "total_bytes": 1000, "speed": 2048, "eta": 12})
+        state = read_progress("token-12345678")
+        self.assertEqual(state["status"], "downloading")
+        self.assertEqual(state["percent"], 50.0)
+        self.assertEqual(state["speed"], "2.0 KB/s")
+        self.assertEqual(state["eta"], "00:12")
+
+        hook({"status": "finished"})
+        self.assertEqual(read_progress("token-12345678")["status"], "processing")
+
+    def test_merged_streams_progress_across_files(self):
+        hook = start_progress("token-abcdef12", files_total=2)
+        hook({"status": "downloading", "downloaded_bytes": 1000, "total_bytes": 1000})
+        self.assertEqual(read_progress("token-abcdef12")["percent"], 50.0)
+
+        hook({"status": "finished"})
+        hook({"status": "downloading", "downloaded_bytes": 500, "total_bytes": 1000})
+        self.assertEqual(read_progress("token-abcdef12")["percent"], 75.0)
+
+        hook({"status": "finished"})
+        self.assertEqual(read_progress("token-abcdef12")["status"], "processing")
+
+    def test_unknown_token(self):
+        self.assertEqual(read_progress("never-started")["status"], "unknown")
+
     def test_human_size(self):
         self.assertEqual(_human_size(None), "Unknown")
         self.assertEqual(_human_size(500), "500 B")
@@ -336,7 +372,59 @@ class DownloaderViewTests(TestCase):
             mode="video",
             needs_audio=True,
             label="1080p MP4",
+            progress=None,
         )
+
+    @patch("tools.youtube_tools.views.download_video")
+    def test_ajax_download_returns_redirect_json(self, mock_download):
+        mock_download.return_value = {
+            "video_id": "88QBQSWtiNM",
+            "title": "Test Video",
+            "channel": "Test Channel",
+            "duration_seconds": 65,
+            "mode": "video",
+            "quality": "1080p MP4",
+            "file_path": "token/Test Video [88QBQSWtiNM].mp4",
+            "file_size": 11,
+            "thumbnail_url": "",
+            "webpage_url": "https://www.youtube.com/watch?v=88QBQSWtiNM",
+        }
+
+        response = self.client.post(
+            reverse("youtube_downloader:index"),
+            {
+                "video_input": "88QBQSWtiNM",
+                "format_id": "137",
+                "mode": "video",
+                "needs_audio": "1",
+                "label": "1080p MP4",
+                "progress_token": "token-12345678",
+            },
+            headers={"x-requested-with": "XMLHttpRequest"},
+        )
+
+        record = YouTubeDownload.objects.get(video_id="88QBQSWtiNM")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["redirect"], f"{reverse('youtube_downloader:index')}?new={record.pk}")
+        self.assertTrue(callable(mock_download.call_args.kwargs["progress"]))
+        self.assertEqual(read_progress("token-12345678")["status"], "starting")
+
+    @patch("tools.youtube_tools.views.download_video")
+    def test_ajax_download_error_returns_json(self, mock_download):
+        mock_download.side_effect = DownloadError("Format unavailable")
+        response = self.client.post(
+            reverse("youtube_downloader:index"),
+            {"video_input": "88QBQSWtiNM", "format_id": "137", "mode": "video", "needs_audio": "1"},
+            headers={"x-requested-with": "XMLHttpRequest"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"], "Format unavailable")
+
+    def test_progress_endpoint(self):
+        start_progress("token-12345678")
+        response = self.client.get(reverse("youtube_downloader:progress", kwargs={"token": "token-12345678"}))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "starting")
 
     @patch("tools.youtube_tools.views.probe_video")
     @patch("tools.youtube_tools.views.download_video")
